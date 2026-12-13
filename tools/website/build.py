@@ -170,12 +170,15 @@ def published(tail: str) -> bool:
 
 
 def mac_file(arch: str) -> str:
-    """The .dmg for a Mac with `arch` (arm64, x86_64): one per processor (#25), or the one
-    universal .dmg of a release from before."""
-    universal = f"MisterDownloadManager-{VERSION}-macos-universal-experimental.dmg"
-    if any(a.get("name") == universal for a in LATEST.get("assets", [])):
-        return f"{RELEASE}-macos-universal-experimental.dmg"
-    return f"{RELEASE}-macos-{arch}-experimental.dmg"
+    """The .dmg for a Mac with `arch` (arm64, x86_64): one per processor (#25), named without
+    "-experimental" from version 0.6.0 (tools/installer/build-macos.sh), with it in a release from
+    before, or the one universal .dmg of a release from before that."""
+    names = {a.get("name") for a in LATEST.get("assets", [])}
+    for tail in (f"macos-{arch}.dmg", f"macos-{arch}-experimental.dmg", "macos-universal-experimental.dmg"):
+        if f"MisterDownloadManager-{VERSION}-{tail}" in names:
+            return f"{RELEASE}-{tail}"
+    # The release's list isn't known (offline): the name its version had.
+    return f"{RELEASE}-macos-{arch}" + ("-experimental" if contributors.vparts(VERSION) < contributors.vparts("0.6.0") else "") + ".dmg"
 
 
 def linux_file(ext: str) -> str:
@@ -544,8 +547,8 @@ def os_menu() -> str:
     rows = [
         ("windows", "Windows installer", "setup.exe · Windows 10 and 11", FILES["setup"]),
         ("windows", "Windows portable", "portable.zip · runs from a folder or USB stick", FILES["portable"]),
-        ("macos", "macOS Apple Silicon", ".dmg · M1 and later · experimental", FILES["dmg_arm64"]),
-        ("macos", "macOS Intel", ".dmg · Macs with an Intel processor · experimental", FILES["dmg_intel"]),
+        ("macos", "macOS Apple Silicon", ".dmg · M1 and later", FILES["dmg_arm64"]),
+        ("macos", "macOS Intel", ".dmg · Macs with an Intel processor", FILES["dmg_intel"]),
         ("linux", "Linux AppImage", "any distribution", FILES["appimage"]),
         ("linux", "Linux .deb / .rpm", "Debian, Ubuntu · Fedora, openSUSE", "/download.html#linux"),
         # The phone: Play's edition (no YouTube downloads, Play's rules) and the full one, the
@@ -1017,7 +1020,7 @@ def build_whats_new() -> None:
     lede = ("Version 0.6 is in the source code now, not in the download yet. What is marked Coming arrives "
             "with it; what is marked Already in MDM is in the download today." if soon else
             f"Everything version 0.6 brought, grouped by what it does for you: {total} things in all.")
-    fine = "The macOS builds are experimental. Nothing here is a promise for every site: sites change."
+    fine = "Nothing here is a promise for every site: sites change."
     trail = [("Home", "/"), ("What's new in 0.6", WHATS_NEW)]
     body = f"""{page_head("What's new in 0.6", lede, trail, fine)}
     <div class="wrap whats-new">
@@ -1326,7 +1329,7 @@ SOFTWARE_LD = {
     "alternateName": "MDM",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "Download manager",
-    "operatingSystem": "Windows 10, Windows 11, Linux, macOS (experimental)",
+    "operatingSystem": "Windows 10, Windows 11, Linux, macOS",
     "softwareVersion": VERSION,
     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -2302,10 +2305,10 @@ PROCESSORS = {
         ("32-bit Windows", "windows-x86", [("setup-x86.exe", "setup_x86"),
                                            ("portable-x86.zip", "portable_x86"),
                                            ("x86.zip", "zip_x86")]),
-        ("Windows 7 SP1, 64-bit (experimental)", "windows-7-x64",
+        ("Windows 7 SP1, 64-bit", "windows-7-x64",
          [("setup-win7-x64.exe", "setup_win7_x64"), ("portable-win7-x64.zip", "portable_win7_x64"),
           ("win7-x64.zip", "zip_win7_x64")]),
-        ("Windows 7 SP1, 32-bit (experimental)", "windows-7-x86",
+        ("Windows 7 SP1, 32-bit", "windows-7-x86",
          [("setup-win7-x86.exe", "setup_win7_x86"), ("portable-win7-x86.zip", "portable_win7_x86"),
           ("win7-x86.zip", "zip_win7_x86")]),
     ],

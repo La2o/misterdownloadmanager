@@ -606,7 +606,8 @@ Released on 2026-12-13: everything below is in version 0.6.0.
 - ✅ Version 0.6.0 released: every program, package and the browser add-on say `0.6.0`, the
   changelog has its section, and the release workflow builds a release without code signing only
   when the maintainer chooses it, never by accident; an add-on version already sent to
-  addons.mozilla.org counts as sent
+  addons.mozilla.org counts as sent; macOS and Windows 7 are no longer called experimental, and
+  the macOS files are named without "-experimental" (Update now finds either name)
   ([#3147](https://github.com/anefzaoui/misterdownloadmanager/issues/3147))
 - ✅ YouTube: a Look up that fails with "Requested format is not available" because yt-dlp had
   no JavaScript runtime says so, offers **Install Node.js** and looks the page up again once it
@@ -3583,7 +3584,7 @@ These ship in a later version, when they're ready.
   releases. With
   it, Send to device from and to the phone
   ([#2141](https://github.com/anefzaoui/misterdownloadmanager/issues/2141))
-- 🔄 Windows 7 SP1, 64-bit and 32-bit (experimental): a build of its own (Rust's Windows 7
+- 🔄 Windows 7 SP1, 64-bit and 32-bit: a build of its own (Rust's Windows 7
   targets), OpenGL only, its own update files, and a check on every build that Windows 7 has each
   function the programs use; tried on Windows 7 SP1 virtual machines, 64-bit and 32-bit, and a
   Windows 7 copy on Windows 10 or 11 offers the regular one. Still to do: real Windows 7 PCs; the

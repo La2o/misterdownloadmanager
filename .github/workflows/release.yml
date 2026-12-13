@@ -1,9 +1,9 @@
 # Builds the downloads: Windows (tools/installer/build.ps1: installer, portable zip, plain zip)
 # for x64, ARM64 and 32-bit (x86), Windows 7 SP1's own build for x64 and x86 (build.ps1 -Windows7,
-# experimental: docs/windows-7.md), the browser extension (tools/extension/pack.ps1: the Chromium
-# zip; Firefox's add-on goes to addons.mozilla.org only), Linux for x86-64 and ARM64
-# (build-linux.sh: AppImage, tar.gz, .deb, .rpm) and, experimental and not yet tested by us,
-# macOS (build-macos.sh: a .dmg for Apple Silicon, one for Intel; named "-experimental"). Each
+# docs/windows-7.md), the browser extension (tools/extension/pack.ps1: the Chromium zip; Firefox's
+# add-on goes to addons.mozilla.org only), Linux for x86-64 and ARM64 (build-linux.sh: AppImage,
+# tar.gz, .deb, .rpm) and macOS (build-macos.sh: a .dmg for Apple Silicon, one for Intel; named
+# "-experimental" up to 0.5.2, not yet tried on a real Mac). Each
 # build's programs are tried on the machine that built them first (tools/installer/smoke.py): the
 # processor they are for, and a download.
 # MDM's own ffmpeg for Windows is published by github.com/anefzaoui/mdm-ffmpeg and named in the
@@ -1012,20 +1012,12 @@ jobs:
           # by tools/release/notes.py within GitHub's limit for a release's notes (folded to one
           # line per change when the whole text would pass it), else GitHub's list of changes since
           # the last tag. First, the browser add-on's stores (#1613: the release has no file for
-          # Firefox, and the stores' copies update themselves), then the invitation to try the
-          # macOS builds when they are there (Linux's files are no longer "-experimental").
+          # Firefox, and the stores' copies update themselves).
           $v = "${{ github.ref_name }}".TrimStart("v")
           $title = "Mister Download Manager ${{ github.ref_name }}"
           $stores = "**The browser add-on:** [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/) " +
             "(Zen, LibreWolf too) · [Add to Chrome, Edge, Brave, Opera, Vivaldi](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp). " +
             "The stores' copy updates itself; ``-extension-chromium.zip`` is only for a Chromium browser that can't use its store.`n`n"
-          $invite = ""
-          if ($files.Name -like "*-experimental*") {
-            $invite = "**On a Mac?** The ``-experimental`` files are fresh builds for Mac " +
-              "(Apple Silicon and Intel) that I haven't tried myself yet. Want to be among " +
-              "the first? Give them a go and tell me how it went in an " +
-              "[issue](https://github.com/${{ github.repository }}/issues).`n`n"
-          }
           # Last, "Thanks to": everyone who opened a pull request or an issue, or commented, on
           # GitHub since the previous release (by version) was published, with their avatars and
           # @-mentions (tools/contributors.py thanks; the maintainer, Claude and bots aren't
@@ -1041,7 +1033,7 @@ jobs:
           $before = Join-Path $env:RUNNER_TEMP "notes-before.md"
           $after = Join-Path $env:RUNNER_TEMP "notes-after.md"
           $notes = Join-Path $env:RUNNER_TEMP "notes.md"
-          Set-Content -NoNewline -Encoding utf8 $before ($stores + $invite)
+          Set-Content -NoNewline -Encoding utf8 $before $stores
           Set-Content -NoNewline -Encoding utf8 $after $thanks
           # Links into the repository (docs/x.md) point at the tagged files; notes that would
           # still pass the limit stop the release here, before anything is published.

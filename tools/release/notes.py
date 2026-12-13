@@ -5,7 +5,7 @@
                                    [--before <file>] [--after <file>] [--limit N]
 
 release.yml's `publish` writes the release's notes with it: `--before` (the browser add-on's
-store links, the invitation to try the Mac builds), the version's section of CHANGELOG.md
+store links), the version's section of CHANGELOG.md
 (`## [X.Y.Z]` up to the next `## `), then `--after` (Thanks to). Links into the repository
 (`docs/x.md`) point at the tagged files, as the release's page would resolve them elsewhere.
 

@@ -40,11 +40,15 @@ class PublishNotes(unittest.TestCase):
         none = self.block.index('-like "notes: none*"')
         self.assertIn("--generate-notes", self.block[none:self.block.index("} else {", none)])
 
-    def test_owner_voice(self):
-        self.assertIn("I haven't tried myself yet", self.block)
-        self.assertIn("tell me how it went", self.block)
-        self.assertNotIn("we haven't", self.block)
-        self.assertNotIn("tell us", self.block)
+    def test_no_mac_line(self):
+        # Nothing about Macs in the notes (owner, 0.6.0): the add-on's stores come first, then
+        # the changes; the .dmg files are only in the list of files.
+        self.assertNotIn("$invite", self.block)
+        self.assertNotIn("On a Mac", self.block)
+        self.assertIn("Set-Content -NoNewline -Encoding utf8 $before $stores", self.block)
+        notes = self.block[self.block.index("# Notes:"):self.block.index("gh release create")]
+        for word in ("Mac", ".dmg", "-experimental"):
+            self.assertNotIn(word, notes)
 
 
 if __name__ == "__main__":

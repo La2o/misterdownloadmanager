@@ -11,8 +11,8 @@ help: tell me how it went in an [issue](https://github.com/anefzaoui/misterdownl
 
 ## Choose a download
 
-From a later release, the [Releases](https://github.com/anefzaoui/misterdownloadmanager/releases)
-page has Windows 7 files, with `win7` and the processor in their names:
+The [Releases](https://github.com/anefzaoui/misterdownloadmanager/releases)
+page has Windows 7 files, from version 0.6.0, with `win7` and the processor in their names:
 
 | Files | For |
 |---|---|

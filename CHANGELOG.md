@@ -202,8 +202,9 @@ Until the release, each one is a file of its own in [changes/](changes/) ([how t
   [#2155](https://github.com/anefzaoui/misterdownloadmanager/issues/2155),
   [discussion #2746](https://github.com/anefzaoui/misterdownloadmanager/discussions/2746)):
   **Torrent settings → Encryption** encrypts connections to peers over TCP and uTP (**Prefer
-  encrypted connections** by default, **Require encrypted connections**, or **Off**), and a
-  torrent's Peers tab says which are encrypted. A torrent that names web servers holding its files
+  encrypted connections** by default, **Require encrypted connections**, or **Off**), with
+  qBittorrent and the other clients built on libtorrent too, and a torrent's Peers tab says which
+  are encrypted. A torrent that names web servers holding its files
   (a `.torrent` file's `url-list`, a magnet link's `ws=`) downloads pieces from them too, checked
   like any peer's; one that sends bad data is dropped, and the Peers tab lists them. **Stop sharing
   once other seeds reach** stops sharing a finished torrent once that many others have all of it,
@@ -242,6 +243,7 @@ Until the release, each one is a file of its own in [changes/](changes/) ([how t
 - **Refresh download address for videos**: a video download whose link stopped working can wait for a new one, as a file's does: right-click it and choose **Refresh download address**: MDM reads its page by itself for the stream's new address, and when the page doesn't give one, you pick the same video again on it (or paste its page's link); it goes on from what it has instead of starting over in a new row. See [When the link has expired](docs/guide-resume-broken-download.md#when-the-link-has-expired).
 - **View → Draw with → Software, for a graphics driver that draws MDM wrongly** ([#2729](https://github.com/anefzaoui/misterdownloadmanager/issues/2729), thanks to [@alisabghu-coder](https://github.com/alisabghu-coder), [@jamesa8nderson](https://github.com/jamesa8nderson) and [@mazbanv-create](https://github.com/mazbanv-create) for the reports): some graphics drivers draw MDM's windows as stretched coloured triangles, icons as flat squares or text as black blocks, with OpenGL and Direct3D alike, without failing, so MDM can't notice and draw another way by itself. **View → Draw with** now has **Software** on Windows and Linux: from the next start the processor draws the windows instead of the graphics card (Mesa's llvmpipe when downloaded, else Microsoft's WARP, on Windows; Mesa's lavapipe on Linux). The choice is kept until you choose **OpenGL** or **Direct3D** (**Vulkan**) again. When the window can't be read well enough to reach the menu, start MDM once with `--software-drawing`. A software start that fails or crashes is remembered and the next start draws the usual way, and the menu says so, so a broken software renderer can't make MDM start again and again. macOS has no software choice. See [Troubleshooting](docs/troubleshooting.md#the-window-freezes-or-draws-wrongly).
 - Windows builds signed through SignPath when its token is set: the release workflow sends SignPath (code signing for open source) the programs and uninstallers of every processor, Windows 7's build included, in one signing request, builds the installers and the zips from the signed files, sends the installers in a second request, and publishes only once both are signed and checked; the checksums (SHA256SUMS.txt) are made from the signed files. Each request is sent in a job of its own, which SignPath fetches from GitHub itself. Without the token, Windows builds are made as before.
+- **Help and website for 0.6.0**: a help page for MDM on Android (its files, what is in it), the What's new in 0.6 page lists 19 more things (statistics, mini mode, the Recycle Bin, backups, torrent priorities and more), the README's feature list is shorter and grouped, and the pages that said Windows 7 and Android were still to come say they are in 0.6.0.
 
 ### Changed
 

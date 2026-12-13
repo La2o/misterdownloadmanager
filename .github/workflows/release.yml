@@ -29,6 +29,11 @@
 #   each request waiting (hours if need be) for the maintainer's approval in SignPath; a run by
 #   hand uses its test-signing. Without the token (a fork), or run by hand with "unsigned", the
 #   Windows files are built as before: a PFX certificate if one is set, else unsigned.
+# - An unsigned release, chosen by the maintainer: the repository variable RELEASE_SIGNING set to
+#   `off` makes every run, a pushed tag's included, build without SignPath, and lets `publish`
+#   publish those files (tools/release/check_signed.py --unsigned-ok). Unset, a tag on MDM's own
+#   repository is signed as above, and Windows files built without SignPath are never published
+#   from it.
 name: Release
 
 on:
@@ -87,9 +92,10 @@ jobs:
     # - release-signing (the release certificate; each request waits for the maintainer's
     #   approval in SignPath) only for a pushed tag v* on this repository;
     # - test-signing (SignPath's test certificate, no approval) for a run by hand;
-    # - none without the SIGNPATH_API_TOKEN secret (a fork, a copy of the repository) or when the
-    #   run by hand asks for an unsigned build: then the Windows files are built as before (the
-    #   PFX certificate below if there is one, else unsigned).
+    # - none without the SIGNPATH_API_TOKEN secret (a fork, a copy of the repository), when the
+    #   run by hand asks for an unsigned build, or when the repository variable RELEASE_SIGNING is
+    #   `off` (the maintainer's choice of an unsigned release): then the Windows files are built as
+    #   before (the PFX certificate below if there is one, else unsigned).
     needs: version
     runs-on: ubuntu-latest
     outputs:
@@ -105,6 +111,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
           UNSIGNED: ${{ inputs.unsigned }}
+          RELEASE_SIGNING: ${{ vars.RELEASE_SIGNING }}
         run: |
           v=$(python3 tools/release/version.py get)
           [ -n "$v" ] || { echo "no version from tools/release/version.py" >&2; exit 1; }
@@ -115,6 +122,10 @@ jobs:
           fi
           if [ "$UNSIGNED" = "true" ]; then
             echo "::warning::Asked for an unsigned build: the Windows files are built without SignPath."
+            exit 0
+          fi
+          if [ "$RELEASE_SIGNING" = "off" ]; then
+            echo "::warning::The repository variable RELEASE_SIGNING is off: the Windows files are built without SignPath, and a tag publishes them unsigned."
             exit 0
           fi
           if [ -z "$TOKEN" ]; then
@@ -721,7 +732,9 @@ jobs:
 
       # The Firefox add-on is listed on addons.mozilla.org: each release's version is sent there
       # for review (not waited for); Firefox installs and updates it from its listing. The release
-      # has no .xpi (the unsigned one is gone at Firefox's next restart, #1613).
+      # has no .xpi (the unsigned one is gone at Firefox's next restart, #1613). A version AMO has
+      # already (a re-run, or one submitted by hand before the tag) is done: AMO's answer for this
+      # exact version (tools/release/amo_result.py); any other failure fails the release.
       - name: Send the Firefox add-on to addons.mozilla.org
         if: ${{ startsWith(github.ref, 'refs/tags/') && steps.keys.outputs.amo == 'true' }}
         env:
@@ -731,10 +744,13 @@ jobs:
         run: |
           $log = & ./tools/release/node_modules/.bin/web-ext sign --source-dir target/extension/firefox --artifacts-dir target/signed `
             --channel listed --approval-timeout 0 --api-key $env:AMO_JWT_ISSUER --api-secret $env:AMO_JWT_SECRET 2>&1
+          $code = $LASTEXITCODE
           $log | Write-Output
-          if ($LASTEXITCODE -ne 0) {
-            # A re-run: Mozilla refuses a version it has already. Anything else fails here.
-            if (($log -join "`n") -match "already exists") {
+          if ($code -ne 0) {
+            $file = Join-Path $env:RUNNER_TEMP "amo-sign.log"
+            Set-Content -Encoding utf8 $file ($log -join "`n")
+            python3 tools/release/amo_result.py (python3 tools/release/version.py get) $file
+            if ($LASTEXITCODE -eq 0) {
               Write-Output "::warning::This version is on addons.mozilla.org already."
               exit 0
             }
@@ -926,6 +942,14 @@ jobs:
       - name: Every Windows program signed
         if: needs.signing.outputs.policy != ''
         run: python3 tools/release/check_signed.py dist
+
+      # Built without SignPath: on MDM's own repository, published only when the maintainer chose
+      # an unsigned release (the repository variable RELEASE_SIGNING is `off`); a fork as before.
+      - name: Unsigned only when chosen
+        if: needs.signing.outputs.policy == ''
+        env:
+          RELEASE_SIGNING: ${{ vars.RELEASE_SIGNING }}
+        run: python3 tools/release/check_signed.py --unsigned-ok
 
       # Build provenance: a signed record that each file was built here, by this workflow, from
       # this tag. Anyone can check a download with

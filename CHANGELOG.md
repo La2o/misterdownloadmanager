@@ -13,6 +13,31 @@ Until the release, each one is a file of its own in [changes/](changes/) ([how t
 
 🎉 The biggest Mister Download Manager update yet: nearly 1,000 changes since 0.5.2, close to 800 of them new features, improvements and fixes, in five weeks. MDM comes to Android, Windows 7 SP1 (experimental), Windows on ARM and 32-bit Windows; torrents get file priorities, share limits, trackers you can edit and a watched folder; and there are mirrors, site rules, a preview pane, statistics, mini mode, and sending a download to a phone or another computer.
 
+### Highlights
+
+- **An Android app**: MDM's own engine on your phone, with its own browser that blocks ads and hands every download to MDM. The APK is on this page; Google Play comes later.
+- **Windows 7 SP1 (experimental)**: its own builds for 64-bit and 32-bit Windows 7, tried on Windows 7 virtual machines so far. Tell me how it runs on yours.
+- **Windows on ARM, 32-bit Windows and Linux on ARM**: files of their own beside the x64 ones, running natively.
+- **Torrents, much further**: file priorities, share limits for each torrent, protocol encryption, web seeds, trackers you can edit, a watched folder for .torrent files, and a search over a torrent's files.
+- **Mirrors**: other addresses of the same file; parts come from them too, each checked to be the very same file.
+- **Site rules**: a site's own User-Agent, headers, number of connections and proxy.
+- **Send to**: right-click a download, send it to your phone or another computer, and it downloads there.
+- **Preview while it downloads**: a video or song plays from its start while MDM keeps downloading it.
+- **A preview pane** beside the download list: the selected file's picture and details (Alt+P).
+- **Video**: each quality shows its codec, frame rate and HDR; download only a part of a video; stop a live stream and keep what was recorded.
+- **A new Download video button**: it names the best quality before you click, and one click downloads it.
+- **Whole folders in one go**: FTP and web server folders, Google Drive shared folders, Hugging Face models and datasets, and GitHub releases, listed in Link grabber.
+- **Link grabber for long lists**: resize it, pick many rows at once, magnet links beside web links, a queue to choose, and Batch download in the same window.
+- **MDM speaks aria2's RPC**: AriaNg and the add-ons made for aria2 can send their downloads to MDM.
+- **Click'n'Load, Mega-Debrid and TorBox (experimental)**: link sites and debrid accounts send their links straight to MDM.
+- **Archives tested when they finish**: every ZIP, 7z and RAR is checked before it counts as done, and saved archive passwords are tried first.
+- **Statistics**: how much, how fast, from where and how reliably MDM downloaded.
+- **Mini mode**: a small window of the running downloads, with Pause and Cancel.
+- **Quiet while you play or present**: pop-ups wait until you're back, and Download complete can be snoozed.
+- **Downloads that recover**: retries after a network failure (when you turn them on), and expired links looked up again from their page.
+- **Move and back up**: export and import your settings, back up the whole download list, and take an unfinished download to another computer.
+- **Deleted files go to the Recycle Bin** (the Trash on macOS and Linux), unless you choose to delete them for good.
+
 ### Added
 
 - **Torrents: share limits for each torrent, and what happens when one is reached** ([#2738](https://github.com/anefzaoui/misterdownloadmanager/issues/2738)): right-click a torrent → **Torrent** → **Share limits...** gives it its own share ratio, time shared and time without sending anything, in place of Torrent settings' limits, and chooses what happens when one is reached: stop sharing, remove it from the list, or remove it with the files MDM made for it (asked once, when chosen). On a phone it is in a selected torrent's menu.

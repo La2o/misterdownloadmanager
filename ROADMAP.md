@@ -609,6 +609,10 @@ Bug fixes from the first days of 0.5.0, a Safari extension, and more file types.
 
 Everything below ships together, in version 0.6.0, the next release.
 
+- ✅ Uninstalling right after MDM quits removes the whole program: setup and the uninstaller now
+  wait for every copy of MDM's program to end, its crash-report helper included, before they
+  replace or remove its files
+  ([#2728](https://github.com/anefzaoui/misterdownloadmanager/issues/2728))
 - ✅ Windows: MDM's own ffmpeg comes in the installer and the zips (x64, ARM64 and 32-bit) and is
   put in place at the first start, so a video's first download needs no ffmpeg download and works
   behind networks that block helper downloads; it is updated as a downloaded copy is, and an ffmpeg

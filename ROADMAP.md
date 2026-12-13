@@ -1,6 +1,6 @@
 # Roadmap
 
-What's in version 0.5.2, what's done for version 0.6.0, what's being built, and what's
+What's in version 0.6.0, released on 2026-12-13, what's being built, and what's
 planned. Each item links to its issue, where the details and the discussion are. Released
 changes are in [CHANGELOG.md](CHANGELOG.md). Bug reports are welcome in
 [Issues](https://github.com/anefzaoui/misterdownloadmanager/issues), ideas in
@@ -601,8 +601,13 @@ Bug fixes from the first days of 0.5.0, a Safari extension, and more file types.
 
 ## Version 0.6.0
 
-Everything below ships together, in version 0.6.0, the next release.
+Released on 2026-12-13: everything below is in version 0.6.0.
 
+- ✅ Version 0.6.0 released: every program, package and the browser add-on say `0.6.0`, the
+  changelog has its section, and the release workflow builds a release without code signing only
+  when the maintainer chooses it, never by accident; an add-on version already sent to
+  addons.mozilla.org counts as sent
+  ([#3147](https://github.com/anefzaoui/misterdownloadmanager/issues/3147))
 - ✅ YouTube: a Look up that fails with "Requested format is not available" because yt-dlp had
   no JavaScript runtime says so, offers **Install Node.js** and looks the page up again once it
   is in; the browser's video menu shows the same note

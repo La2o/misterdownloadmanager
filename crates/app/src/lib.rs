@@ -1021,9 +1021,10 @@ fn app() -> eframe::Result {
             "Mister Download Manager can't open its windows: none of the ways it draws them worked on this computer. Install or update your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}",
         );
         let details = short(&e.to_string(), 300);
-        // Windows 7's build (#2651): Mesa's llvmpipe offered first, when it isn't here yet (once
-        // here, the plan tried it, and this message says that failed too).
-        #[cfg(not(gpu))]
+        // Windows 7's build (#2651) and 32-bit Windows 10 and 11 (where WARP can't draw either):
+        // Mesa's llvmpipe offered first, when it isn't here yet (once here, the plan tried it, and
+        // this message says that failed too).
+        #[cfg(any(not(gpu), all(windows, target_arch = "x86")))]
         if renderer::mesa_dll().is_none() {
             match softgl::offer_without_windows(&rt, &details) {
                 softgl::NoWindows::Installed => renderer::start_again("Mesa's llvmpipe installed"),

@@ -609,6 +609,10 @@ Released on 2026-12-13: everything below is in version 0.6.0.
   addons.mozilla.org counts as sent; macOS and Windows 7 are no longer called experimental, and
   the macOS files are named without "-experimental" (Update now finds either name)
   ([#3147](https://github.com/anefzaoui/misterdownloadmanager/issues/3147))
+- ✅ The README's, the docs' and the website's pictures show 0.6.0's windows (Link grabber with
+  its Batch download tab and queue choice, Torrent settings, Download File Info, Options), taken
+  again on a stock Windows
+  ([#3147](https://github.com/anefzaoui/misterdownloadmanager/issues/3147))
 - ✅ YouTube: a Look up that fails with "Requested format is not available" because yt-dlp had
   no JavaScript runtime says so, offers **Install Node.js** and looks the page up again once it
   is in; the browser's video menu shows the same note

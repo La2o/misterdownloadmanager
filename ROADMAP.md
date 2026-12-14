@@ -3425,6 +3425,7 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ CI catches flaky tests before they are merged: every Rust test a pull request adds or
   changes runs 10 times in a row, and one failure, named with its run, fails the check (never
   retried until it passes)
+- ✅ Weblate imports stop before rewriting a catalog if a translation field or plural form is missing from an entry
 - ✅ The app's translations ready for Weblate, so native speakers can fix them in the browser (the
   Weblate project is being set up): the catalogs get a gettext copy Weblate reads and writes, its
   edits come back into the catalogs by themselves, a machine row approved there loses its

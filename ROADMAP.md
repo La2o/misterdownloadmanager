@@ -1011,6 +1011,7 @@ Everything below ships together, in version 0.6.0, the next release.
   last changed, the structured data lists every system MDM runs on and marks the tutorials' steps,
   every build checks each page in every language before the site is published, and the site says
   plainly that MDM runs on macOS ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
+- ✅ Website: a local build checks for Git history once, even in a shallow checkout or without Git
 - ✅ Website: the home page shows what MDM does for you in seven blocks, each with a short silent
   clip or a picture of MDM doing it (a still picture when the visitor asks for less motion); a
   searchable "What's new in 0.6" page grouped the same way; MDM's own windows on the feature pages,

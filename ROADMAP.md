@@ -1006,6 +1006,7 @@ Everything below ships together, in version 0.6.0, the next release.
 
 - ✅ Website: the feature pages, the questions and answers and the text for AI assistants say what version 0.6.0
   brings, with seven new feature pages
+- ✅ Website: the build reports impossible dates and times in the sitemap and structured data alongside the other page checks
 - ✅ Website: ready for search engines at the 0.6.0 launch: the banner says "Version 0.6 is here" on
   release day, each help page lists its sections at its top, the sitemaps give each page the day it
   last changed, the structured data lists every system MDM runs on and marks the tutorials' steps,

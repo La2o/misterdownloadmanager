@@ -816,6 +816,7 @@ Everything below ships together, in version 0.6.0, the next release.
   browsers on Chromium 123 to 127 (Chrome of those versions and the browsers built on them):
   the rule that makes PDFs and songs downloads is set from Chromium 128 on only
   ([#2619](https://github.com/anefzaoui/misterdownloadmanager/issues/2619))
+- ✅ Firefox and Waterfox leave small downloads to the browser at the chosen minimum size even when the server explicitly says the file is uncompressed
 - ✅ Browser add-on: works from Chrome and Edge 109 and Firefox ESR 115, the last versions for
   Windows 7 and 8.1, and the browsers built on them there (Supermium, r3dfox, Thorium): its
   popup's colours and the video button's look without the newer CSS those versions lack, the

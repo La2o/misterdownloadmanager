@@ -1054,6 +1054,7 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ Android: forward pushes from the right (from the left right to left), Back reverses the push (the
   system gesture too), and the bottom bar's sections switch with a fade instead of a push
   ([#2455](https://github.com/anefzaoui/misterdownloadmanager/issues/2455), [#2456](https://github.com/anefzaoui/misterdownloadmanager/issues/2456))
+- ✅ Browser add-on: downloading from the same address again uses the new page and leaves the previous form behind
 - ✅ **Refresh download address** waits for the new link instead of opening Properties: it opens
   the page the download was started from, tells you to click the download again, takes the link
   the browser's add-on or the clipboard brings (plain, `thunder://`, `flashget://` or

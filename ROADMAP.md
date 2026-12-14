@@ -1018,6 +1018,7 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ Website: the clips' windows have their Windows 11 look (rounded corners, border, shadow), are
   recorded at their real size so the title bar is in proportion, and the download window's block
   comes first on the home page
+- ✅ Release tools: a failed Cargo update restores the previous version in `Cargo.toml` unless the file changed while Cargo ran
 - ✅ Builds between releases say `0.6.0-pre.1` (About, the title, crash reports, the
   Linux packages as `0.6.0~pre.1`, the add-on), from one version source; a pre-release is never
   released ([#2471](https://github.com/anefzaoui/misterdownloadmanager/issues/2471))

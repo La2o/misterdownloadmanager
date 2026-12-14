@@ -713,6 +713,7 @@ Everything below ships together, in version 0.6.0, the next release.
   two readings are put in order by the test itself, not by sleeps; and the clipboard test takes
   turns with other test runs on the same computer and stops only when it stops making progress
 - ✅ Windows: the helper programs (the command line's launcher, the MCP server, the browser connection) show MDM's icon and version, not Windows' plain one ([#2728](https://github.com/anefzaoui/misterdownloadmanager/issues/2728))
+- ✅ Safari: links with a percent-encoded file extension follow the same file type settings as ordinary links
 - ✅ Browser add-on: the Download video button over a YouTube video embedded in a page that lays
   a layer of its own over the player (a webinar room's recorded class), naming that video with
   the page as its referrer ([#1965](https://github.com/anefzaoui/misterdownloadmanager/issues/1965))

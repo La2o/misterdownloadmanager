@@ -1004,6 +1004,7 @@ Everything below ships together, in version 0.6.0, the next release.
   fixed whatever the desktop's theme, every text at 4.5:1 or more
   ([#2466](https://github.com/anefzaoui/misterdownloadmanager/issues/2466))
 
+- ✅ Website: the build follows relative links from each page and checks links to the site that omit the scheme
 - ✅ Website: the feature pages, the questions and answers and the text for AI assistants say what version 0.6.0
   brings, with seven new feature pages
 - ✅ Website: ready for search engines at the 0.6.0 launch: the banner says "Version 0.6 is here" on

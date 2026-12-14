@@ -2350,6 +2350,7 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ MediaFire: a download resumed after its address expired asks the file's MediaFire page for a
   fresh one and goes on; a MediaFire file page's link downloads the file
   ([#952](https://github.com/anefzaoui/misterdownloadmanager/issues/952))
+- ✅ Browser add-on: wildcards in File types also match PDFs, music and videos the browser would open
 - ✅ Chromium browsers: a video (or a PDF, an MP3) the browser would play, taken by MDM, keeps
   the name its server gives it instead of its address's (`main.mkv`)
   ([#948](https://github.com/anefzaoui/misterdownloadmanager/issues/948))

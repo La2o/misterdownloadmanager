@@ -3425,7 +3425,6 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ CI catches flaky tests before they are merged: every Rust test a pull request adds or
   changes runs 10 times in a row, and one failure, named with its run, fails the check (never
   retried until it passes)
-- ✅ Weblate imports stop before rewriting a catalog if a translation field or plural form is missing from an entry
 - ✅ The app's translations ready for Weblate, so native speakers can fix them in the browser (the
   Weblate project is being set up): the catalogs get a gettext copy Weblate reads and writes, its
   edits come back into the catalogs by themselves, a machine row approved there loses its
@@ -3523,6 +3522,7 @@ These ship in a later version, when they're ready.
 - ✅ Tests: `tools/extension/e2e.mjs` writes a marker file when creating its `E2E_WORK` folder, refuses to delete a non-empty folder without it, and rejects drive roots, the repository and user folders ([#2639](https://github.com/anefzaoui/misterdownloadmanager/issues/2639))
 - ✅ Tests: the Android emulator test installs the next edition only once Android has let go of the last one's files in the Download folder, so its first download is no longer refused at the end ("Operation not permitted") when Android gets to that late
 - ✅ Tests: the check that selectable read-only lines are named by their row compares the lines, not the order the accessibility update lists them in, which differs on 32-bit Windows
+- ✅ Weblate imports stop before rewriting a catalog if a translation field or plural form is missing from an entry
 - 🔄 A file name typed too long for its folder (with the files saved beside it while it
   downloads), of any file type, is caught as it is typed, instead of the download failing at 0%
   with "the file name is too long": **Download video from a page**'s File name and **Download

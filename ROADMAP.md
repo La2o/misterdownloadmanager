@@ -1011,7 +1011,6 @@ Everything below ships together, in version 0.6.0, the next release.
   last changed, the structured data lists every system MDM runs on and marks the tutorials' steps,
   every build checks each page in every language before the site is published, and the site says
   plainly that MDM runs on macOS ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
-- ✅ Website: a local build checks for Git history once, even in a shallow checkout or without Git
 - ✅ Website: the home page shows what MDM does for you in seven blocks, each with a short silent
   clip or a picture of MDM doing it (a still picture when the visitor asks for less motion); a
   searchable "What's new in 0.6" page grouped the same way; MDM's own windows on the feature pages,
@@ -3522,6 +3521,7 @@ These ship in a later version, when they're ready.
   online comes next ([#2707](https://github.com/anefzaoui/misterdownloadmanager/issues/2707))
 - ✅ Tests: `tools/extension/e2e.mjs` writes a marker file when creating its `E2E_WORK` folder, refuses to delete a non-empty folder without it, and rejects drive roots, the repository and user folders ([#2639](https://github.com/anefzaoui/misterdownloadmanager/issues/2639))
 - ✅ Tests: the Android emulator test installs the next edition only once Android has let go of the last one's files in the Download folder, so its first download is no longer refused at the end ("Operation not permitted") when Android gets to that late
+- ✅ Website: a local build checks for Git history once, even in a shallow checkout or without Git
 - ✅ Tests: the check that selectable read-only lines are named by their row compares the lines, not the order the accessibility update lists them in, which differs on 32-bit Windows
 - 🔄 A file name typed too long for its folder (with the files saved beside it while it
   downloads), of any file type, is caught as it is typed, instead of the download failing at 0%

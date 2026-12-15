@@ -2350,7 +2350,6 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ MediaFire: a download resumed after its address expired asks the file's MediaFire page for a
   fresh one and goes on; a MediaFire file page's link downloads the file
   ([#952](https://github.com/anefzaoui/misterdownloadmanager/issues/952))
-- ✅ Browser add-on: wildcards in File types also match PDFs, music and videos the browser would open
 - ✅ Chromium browsers: a video (or a PDF, an MP3) the browser would play, taken by MDM, keeps
   the name its server gives it instead of its address's (`main.mkv`)
   ([#948](https://github.com/anefzaoui/misterdownloadmanager/issues/948))
@@ -3537,6 +3536,7 @@ These ship in a later version, when they're ready.
   https) instead of its page, which the site's bot check watches; a file the API doesn't know
   shows as not found, and a MediaFire link's row is named after its file, not `file`
   ([#2029](https://github.com/anefzaoui/misterdownloadmanager/issues/2029))
+- ✅ Browser add-on: wildcards in File types also match PDFs, music and videos the browser would open
 - 🔄 **The tray icon's downloads panel**: a click on the icon shows what is downloading, with the progress window's Pause/Resume (Stop and save for a recording) and Cancel for each download and a button for the main window; a double click opens the window; **Options → General → Show downloads when the notification area icon is clicked** (ticked in a new copy, unticked in one set up before it) ([#1365](https://github.com/anefzaoui/misterdownloadmanager/issues/1365)): draft, in review
 - 🔄 **Add torrent**: choose whether a multi-file torrent gets an outer folder, with shared-destination ownership and deletion safeguards ([discussion #965](https://github.com/anefzaoui/misterdownloadmanager/discussions/965), [PR #1121](https://github.com/anefzaoui/misterdownloadmanager/pull/1121)): in review
 - 🔄 **Add torrent**: a **Rename** row (main name and extension) to rename a single-file torrent or a multi-file torrent's folder before the download starts ([#517](https://github.com/anefzaoui/misterdownloadmanager/issues/517)): in review

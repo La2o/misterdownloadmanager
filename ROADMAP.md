@@ -1006,7 +1006,6 @@ Everything below ships together, in version 0.6.0, the next release.
 
 - ✅ Website: the feature pages, the questions and answers and the text for AI assistants say what version 0.6.0
   brings, with seven new feature pages
-- ✅ Website: the build reports impossible dates and times in the sitemap and structured data alongside the other page checks
 - ✅ Website: ready for search engines at the 0.6.0 launch: the banner says "Version 0.6 is here" on
   release day, each help page lists its sections at its top, the sitemaps give each page the day it
   last changed, the structured data lists every system MDM runs on and marks the tutorials' steps,
@@ -3520,6 +3519,7 @@ These ship in a later version, when they're ready.
   would send, with its checks, are done; the crash report window's **Send automatically** and
   "See what's sent", the Options switch and sending with retries are in review; putting the relay
   online comes next ([#2707](https://github.com/anefzaoui/misterdownloadmanager/issues/2707))
+- ✅ Website: the build reports impossible dates and times in the sitemap and structured data alongside the other page checks
 - ✅ Tests: `tools/extension/e2e.mjs` writes a marker file when creating its `E2E_WORK` folder, refuses to delete a non-empty folder without it, and rejects drive roots, the repository and user folders ([#2639](https://github.com/anefzaoui/misterdownloadmanager/issues/2639))
 - ✅ Tests: the Android emulator test installs the next edition only once Android has let go of the last one's files in the Download folder, so its first download is no longer refused at the end ("Operation not permitted") when Android gets to that late
 - ✅ Tests: the check that selectable read-only lines are named by their row compares the lines, not the order the accessibility update lists them in, which differs on 32-bit Windows

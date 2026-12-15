@@ -816,7 +816,6 @@ Everything below ships together, in version 0.6.0, the next release.
   browsers on Chromium 123 to 127 (Chrome of those versions and the browsers built on them):
   the rule that makes PDFs and songs downloads is set from Chromium 128 on only
   ([#2619](https://github.com/anefzaoui/misterdownloadmanager/issues/2619))
-- ✅ Firefox and Waterfox leave small downloads to the browser at the chosen minimum size even when the server explicitly says the file is uncompressed
 - ✅ Browser add-on: works from Chrome and Edge 109 and Firefox ESR 115, the last versions for
   Windows 7 and 8.1, and the browsers built on them there (Supermium, r3dfox, Thorium): its
   popup's colours and the video button's look without the newer CSS those versions lack, the
@@ -3529,6 +3528,7 @@ These ship in a later version, when they're ready.
   File Info**'s Save As go red and hold the download, the progress window's Rename too; and a
   download that failed so takes its Rename as it is resumed
   ([#1102](https://github.com/anefzaoui/misterdownloadmanager/issues/1102)): in review
+- ✅ Firefox and Waterfox leave small downloads to the browser at the chosen minimum size even when the server explicitly says the file is uncompressed
 - 🔄 A site whose bot check refused a download rests, not just that file: no other download of
   that site starts, and none is retried, for 2 minutes, then 5, 15 and 30 after each refusal in a
   row; a queue no longer runs through a site's files as fast as they are refused

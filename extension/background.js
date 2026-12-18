@@ -887,9 +887,11 @@ async function pausedSiteOf(url) {
 }
 
 // Whether a download is on a paused site: its address, the one it started from, or its page's.
-async function onPausedSite(first, url, page) {
+async function onPausedSite(item, first, url, page) {
   if ((await readPausedSites()).size === 0) return false;
-  for (const u of [url, first, page]) if (u && (await pausedSiteOf(u))) return true;
+  // The download's referrer and its page both count, as before; `page` adds the browser's
+  // source when the link hid its referrer.
+  for (const u of [url, first, item.referrer, item.page, page]) if (u && (await pausedSiteOf(u))) return true;
   return false;
 }
 
@@ -3271,7 +3273,7 @@ async function candidate(item, url, clicked = false) {
   if (paused) return null;
   const first = firstUrl(item);
   const page = pageForSiteRules(item, first, url);
-  if (await onPausedSite(first, url, page)) return null; // the popup's "Pause on this site" (#2741)
+  if (await onPausedSite(item, first, url, page)) return null; // the popup's "Pause on this site" (#2741)
   if (altClicked(item, url, first, clicked) || postOf(first) === null) return null; // Alt; a form not to post again
   if (DRIVE_PRINT_PDF.test(first) || DRIVE_PRINT_PDF.test(url)) return null;
   if (colabRuntimeProxy(first, url)) return null;

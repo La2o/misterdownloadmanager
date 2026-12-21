@@ -3759,12 +3759,44 @@ Released on 2026-12-20: everything below is in version 0.6.1.
   from GitHub cut off mid-way is asked again instead of failing that check)
   ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
 
+## Done since 0.6.1
+
+These ship in the next version.
+
+- ✅ Release: each release tag signs the Android app on GitHub's runners and puts its APKs and
+  their checksums on the GitHub release by itself (the website's APK button follows), the Google
+  Play bundle kept for its upload; the maintainer's computer signs only as a fallback
+- ✅ Android: one APK to download, the universal one for any phone or tablet (no more APK per
+  processor; Google Play still gets its bundle with every processor), and the website rebuilds
+  itself as soon as a release's APK is attached, so its Android button links it at once
+- ✅ Website: the new help guides, the **Is it safe?** page, installing on a Mac and the three comparisons translated into all 21 other languages
+
 ## Being worked on
 
 These ship in a later version, when they're ready.
 
 ### Being built
 
+- ✅ **Torrent settings** in tabs, as Options has them, instead of one long page: **General**
+  (what opens magnet links and `.torrent` files, the watched folder), **Sharing** (where sharing
+  stops, the upload speed), **Connection** (incoming connections, the port, the proxy),
+  **Peers** (the DHT, local peers, encryption, the blocklist, Banned peers) and **Trackers** (the
+  public tracker list, Own trackers); every setting kept, with the same defaults. On a phone the
+  page has the same groups as sections
+  ([#2738](https://github.com/anefzaoui/misterdownloadmanager/issues/2738))
+- ✅ Large form downloads stay with the browser when encoding the fields would exceed the handoff limit.
+- ✅ Videos: a YouTube link to a video opened from a playlist (`watch?v=…&list=…`,
+  `youtu.be/…?list=…`, YouTube Music's), pasted into Add URL or shared with MDM on a phone, asks
+  first, before anything is looked up: **This video** downloads it as before, **The whole
+  playlist** lists the playlist as a link to the playlist does; a link to the playlist alone still
+  opens it at once, and a video in one of YouTube's mixes stays the one video
+  ([#2737](https://github.com/anefzaoui/misterdownloadmanager/issues/2737))
+- ✅ Download video: once Download is pressed, the download's window says "Starting the video's
+  download…" beside a turning ring (the list says "Starting..."), instead of 0 % in its title,
+  0 bytes and 0 speed with nothing said until the first byte. The start still takes the look-up
+  the qualities were listed from, and no longer waits for a media server's alternative that
+  doesn't answer while the server itself does. The same on Linux, macOS and Android
+  ([#2731](https://github.com/anefzaoui/misterdownloadmanager/issues/2731))
 - 🔄 Linux: MDM as a Flatpak. Its description for software centres and its desktop entry are
   ready, and a copy running as a Flatpak leaves its updates to Flatpak; the Flathub listing comes
   next ([#2742](https://github.com/anefzaoui/misterdownloadmanager/issues/2742))
@@ -3783,9 +3815,8 @@ These ship in a later version, when they're ready.
   that site starts, and none is retried, for 2 minutes, then 5, 15 and 30 after each refusal in a
   row; a queue no longer runs through a site's files as fast as they are refused
   ([#2024](https://github.com/anefzaoui/misterdownloadmanager/issues/2024)): in review
-- ✅ Large form downloads stay with the browser when encoding the fields would exceed the handoff limit.
-- 🔄 **The tray icon's downloads panel**: a click on the icon shows what is downloading, with the progress window's Pause/Resume (Stop and save for a recording) and Cancel for each download and a button for the main window; a double click opens the window; **Options → General → Show downloads when the notification area icon is clicked** (ticked in a new copy, unticked in one set up before it) ([#1365](https://github.com/anefzaoui/misterdownloadmanager/issues/1365)): draft, in review
-- 🔄 **Add torrent**: choose whether a multi-file torrent gets an outer folder, with shared-destination ownership and deletion safeguards ([discussion #965](https://github.com/anefzaoui/misterdownloadmanager/discussions/965), [PR #1121](https://github.com/anefzaoui/misterdownloadmanager/pull/1121)): in review
+- ✅ **The tray icon's downloads panel**: a click on the icon shows what is downloading, with the progress window's Pause/Resume (Stop and save for a recording) and Cancel for each download and a button for the main window; a double click opens the window; **Options → General → Show downloads when the notification area icon is clicked** (ticked in a new copy, unticked in one set up before it) ([#1365](https://github.com/anefzaoui/misterdownloadmanager/issues/1365))
+- ✅ **Add torrent**: choose whether a multi-file torrent gets an outer folder, with shared-destination ownership and deletion safeguards ([discussion #965](https://github.com/anefzaoui/misterdownloadmanager/discussions/965), [PR #1121](https://github.com/anefzaoui/misterdownloadmanager/pull/1121))
 - 🔄 **Add torrent**: a **Rename** row (main name and extension) to rename a single-file torrent or a multi-file torrent's folder before the download starts ([#517](https://github.com/anefzaoui/misterdownloadmanager/issues/517)): in review
 - 🔄 Windows builds signed through SignPath when its token is set: the programs, the installers
   and their uninstallers, in two signing requests per release, each in a job of its own before
@@ -3863,6 +3894,12 @@ These ship in a later version, when they're ready.
   Windows 7 copy on Windows 10 or 11 offers the regular one. Still to do: real Windows 7 PCs; the
   browser extension on Windows 7's last browsers (Chrome 109, Firefox ESR 115)
   ([Windows 7](docs/windows-7.md))
+- 🔄 Help: a guide with pictures for letting the browser extension work on every site and in
+  private windows (Firefox's **Access your data for all websites** and **Run in Private Windows**,
+  Chrome's, Edge's and Brave's **Site access** and **Allow in Incognito**), and what to do with a
+  browser installed as a Snap or a Flatpak on Linux; linked from the add-on's install steps,
+  troubleshooting and the questions
+  ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154)): in review
 - 🔄 **MDM's ffmpeg from its own repository,
   [mdm-ffmpeg](https://github.com/anefzaoui/mdm-ffmpeg)**: built in GitHub Actions from FFmpeg's
   release source (its signature checked), LGPL, for Windows (64-bit and 32-bit for Windows 7 SP1
@@ -3870,6 +3907,19 @@ These ship in a later version, when they're ready.
   checksums, its sources and a build attestation; a weekly check opens a pull request for each new
   FFmpeg release. On Windows 7, ffmpeg's HTTPS asks for TLS 1.2
   ([#2733](https://github.com/anefzaoui/misterdownloadmanager/issues/2733))
+- ✅ Website: **Guides** in the menu and on the home page, for the how-to guides; What's new in 0.6
+  and the questions no longer call the Android APK still to come; questions and how-to lines for
+  recording a live stream, the JavaScript runtime YouTube needs, your own yt-dlp config file, a
+  torrent's files without a folder of their own and the command line's private downloads
+  ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
+- ✅ Website: one **Is it safe?** page (what is in MDM, checking a download, antivirus false
+  alarms, Windows' and macOS's warnings); installing on a Mac, step by step with macOS's own
+  messages; Mister Download Manager compared with JDownloader 2, AB Download Manager and Xtreme
+  Download Manager ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
+- ✅ Help: installing on Linux by distribution (Ubuntu, Mint and Debian; Fedora and openSUSE; Arch;
+  the AppImage), each with connecting the browser; which video sites work and why a video fails or
+  lists a lower quality than the browser plays; downloading from Facebook and Instagram
+  ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154))
 
 ### Bugs being looked into
 

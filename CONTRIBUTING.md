@@ -229,8 +229,8 @@ by machine translation, and each machine row waits for a native speaker.
 <https://hosted.weblate.org/projects/mister-download-manager/>. Sign in, pick your language, and
 work through the strings not approved yet: a machine translation shows as *Translated*, waiting
 for review, and a translation a person checked shows as *Approved*. Fix the text if it needs it
-and save it. Approving a machine translation without changing it is kept on Weblate, but isn't
-carried back to the catalogs yet (their row keeps its `#, machine` line); that is still to come.
+and save it. If you approve a translation without changing it, Weblate sends no file change.
+The next Weblate push carries your approval into the catalog if the text still matches.
 Keep `{placeholders}` and the one `&` (the keyboard shortcut letter);
 Weblate's checks warn when one goes missing. Weblate sends your work here as a pull request, and
 a workflow puts it into the catalogs (`tools/i18n/po.py`), so nothing else is needed from you.

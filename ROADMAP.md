@@ -3796,6 +3796,7 @@ These ship in a later version, when they're ready.
   the qualities were listed from, and no longer waits for a media server's alternative that
   doesn't answer while the server itself does. The same on Linux, macOS and Android
   ([#2731](https://github.com/anefzaoui/misterdownloadmanager/issues/2731))
+- ✅ Weblate approvals without edits reach the catalogs on the next Weblate push when the language, source and translation still match. ([#2741](https://github.com/anefzaoui/misterdownloadmanager/issues/2741))
 - 🔄 Linux: MDM as a Flatpak. Its description for software centres and its desktop entry are
   ready, and a copy running as a Flatpak leaves its updates to Flatpak; the Flathub listing comes
   next ([#2742](https://github.com/anefzaoui/misterdownloadmanager/issues/2742))
@@ -3965,8 +3966,3 @@ These ship in a later version, when they're ready.
   ([#206](https://github.com/anefzaoui/misterdownloadmanager/issues/206))
 - 📋 Benchmarks against other download managers
   ([#71](https://github.com/anefzaoui/misterdownloadmanager/issues/71))
-
-### Translations
-
-- 📋 Approving a machine translation on Weblate without changing it reaches the app's catalogs
-  too, so the row counts as a person's

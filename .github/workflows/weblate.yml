@@ -59,7 +59,8 @@ jobs:
       - name: Weblate's edits into the catalogs
         run: |
           set -euo pipefail
-          python3 -I tools/i18n/po.py import | tee "$RUNNER_TEMP/import.txt"
+          # Approvals without edits leave no trace in PO. Pick them up on the next Weblate push.
+          python3 -I tools/i18n/po.py import --approvals | tee "$RUNNER_TEMP/import.txt"
           python3 -I tools/extension/locales.py
 
       - name: Check, commit, push, start CI
@@ -87,7 +88,7 @@ jobs:
           {
             echo "Translations: Weblate's edits in the catalogs"
             echo
-            echo "tools/i18n/po.py import of $WEBLATE_SHA (weblate.yml, $RUN_URL):"
+            echo "tools/i18n/po.py import --approvals of $WEBLATE_SHA (weblate.yml, $RUN_URL):"
             echo
             grep -v '^  ' "$RUNNER_TEMP/import.txt" || true
           } > "$RUNNER_TEMP/message.txt"

@@ -1,6 +1,7 @@
 r"""The app's catalogs (i18n/<code>.tsv) as gettext PO files for Weblate, and Weblate's edits back.
 
     python tools/i18n/po.py export [--langs fr,de]   # i18n/*.tsv -> i18n/po/mdm.pot, i18n/po/<code>.po
+    python tools/i18n/po.py import --approvals        # also read approvals from Hosted Weblate
     python tools/i18n/po.py check                    # CI: every PO file is what export writes
     python tools/i18n/po.py import [--langs fr,de]   # i18n/po/<code>.po -> i18n/<code>.tsv
 
@@ -39,9 +40,10 @@ byte for byte, and export then import changes nothing: no loop. A person's edit 
   * clears Needs editing on a `#, fuzzy` row: its `#, fuzzy` line goes, a reviewed row again;
   * empties a translation: the row goes (reviewed_guard.py fails it for a reviewed row, as it
     would in any pull request).
-A machine row that comes back translated with its text unchanged stays `#, machine`: the PO file
-can't say whether a person approved it on Weblate, so approving without editing isn't carried
-back to the catalogs yet (a follow-up issue tracks reading Weblate's approvals).
+A PO file alone cannot show an approval without an edit. With --approvals the import also
+reads the public Weblate API, removing the machine flag only for an exact match. Approval
+alone sends no push, so the next Weblate push picks it up. Run the same command by hand
+to pick it up sooner. Ordinary imports and checks stay offline.
 
 Each PO file keeps its header as Weblate last wrote it (dates, translator, generator); `export`
 writes a header only for a new file, whose Plural-Forms comes from translate.py's plural forms
@@ -61,9 +63,13 @@ template i18n/po/mdm.pot, push branch `weblate`, .github/workflows/weblate.yml):
 """
 
 import argparse
+import json
 import re
 import sys
+from http.client import HTTPException
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 I18N = ROOT / "i18n"
@@ -439,6 +445,45 @@ def check():
 
 # ---- Weblate's edits into the catalogs ------------------------------------------------------------
 
+def weblate_results(path, **filters):
+    """Read every page from the public API, keeping requests on Hosted Weblate."""
+    page = 1
+    while True:
+        query = urlencode(dict(filters, format="json", page_size=1000, page=page))
+        with urlopen(f"https://hosted.weblate.org/api/{path}/?{query}", timeout=20) as response:
+            data = json.load(response)
+        yield from data["results"]
+        if not data["next"]:
+            return
+        page += 1
+
+
+def approvals():
+    """Approved (context, source forms, target forms) per catalog. Never take text from the API."""
+    result = {}
+    try:
+        # Weblate's language codes can differ from the file names (qu vs quz, zh_Hans vs zh-hans).
+        catalogs = {}
+        for t in weblate_results("components/mister-download-manager/interface/translations"):
+            match = re.fullmatch(r"i18n/po/([^/]+)\.po", t["filename"])
+            if match:
+                catalogs[t["url"].partition("?")[0]] = match[1]
+        query = "project:mister-download-manager component:interface state:approved"
+        for unit in weblate_results("units", q=query):
+            code = catalogs.get(unit["translation"].partition("?")[0])
+            if not code or unit["approved"] is not True or unit["fuzzy"] is not False:
+                continue
+            source, target = unit["source"], unit["target"]
+            if not isinstance(source, list) or not isinstance(target, list):
+                raise ValueError("expected lists of source and translated forms")
+            result.setdefault(code, set()).add((unit["context"], tuple(source), tuple(target)))
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
+        # A later push can pick up the approvals. Do not hold up people's PO edits.
+        print(f"warning: could not read Weblate approvals ({error}), importing PO files only", file=sys.stderr)
+        return {}
+    return result
+
+
 def placeholders(s):
     return sorted(re.findall(r"\{([^{}]*)\}", s))
 
@@ -464,7 +509,7 @@ def row_problems(key, text, forms):
     return None
 
 
-def import_one(en, po_text, catalog):
+def import_one(en, po_text, catalog, approved=()):
     """Patch `catalog` with the PO file's edits; returns (new text or None, report lines)."""
     header, entries = parse_po(po_text)
     forms = nplurals(header)
@@ -519,7 +564,11 @@ def import_one(en, po_text, catalog):
             if e["fuzzy"] and same and row["flag"] == "fuzzy":
                 continue  # Needs editing, as it was
             if not e["fuzzy"] and same and row["flag"] != "fuzzy":
-                continue  # translated, as export writes it: a machine row stays machine
+                source = (e["id"], e["plural"]) if e["plural"] is not None else (e["id"],)
+                if row["flag"] == "machine" and (key[0], source, tuple(strs)) in approved:
+                    drop.add(row["flag_line"])
+                    report["checked"].append(key)
+                continue
             if row["flag_line"] is not None:
                 drop.add(row["flag_line"])
             if flag:
@@ -549,7 +598,8 @@ def import_one(en, po_text, catalog):
     return "\n".join(out), report
 
 
-def do_import(codes=None):
+def do_import(codes=None, with_approvals=False):
+    checked = approvals() if with_approvals else {}
     en = english()
     changed = 0
     for code, _, _ in languages():
@@ -561,7 +611,7 @@ def do_import(codes=None):
             continue
         catalog = Catalog(tsv_path.read_text(encoding="utf-8"))
         try:
-            new, report = import_one(en, po_text, catalog)
+            new, report = import_one(en, po_text, catalog, checked.get(code, ()))
         except ValueError as error:
             raise SystemExit(f"i18n/po/{code}.po: {error}") from error
         counts = {k: len(v) for k, v in report.items() if v}
@@ -585,14 +635,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=["export", "check", "import"])
     ap.add_argument("--langs", help="comma-separated codes (default: every catalog)")
+    ap.add_argument("--approvals", action="store_true",
+                    help="also import unchanged approvals from Hosted Weblate when available")
     args = ap.parse_args()
+    if args.approvals and args.command != "import":
+        ap.error("--approvals is only for import")
     codes = set(args.langs.split(",")) if args.langs else None
     if args.command == "export":
         export(codes)
         return 0
     if args.command == "check":
         return check()
-    return do_import(codes)
+    return do_import(codes, args.approvals)
 
 
 if __name__ == "__main__":

@@ -12794,6 +12794,7 @@ impl App {
             crate::excludednames::Taken::of(&self.settings.torrent_excluded, &meta.files).files()
         else {
             tracing::info!("rss: rule {:?}: {title}: every file excluded", r.name);
+            self.rss.not_added(rule, title);
             self.rss.note(
                 now,
                 crate::i18n::fmt(
@@ -37567,6 +37568,18 @@ mod rss_episode_tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, feed, rule) = app(dir.path());
         let takes = |app: &App, t: &str| app.rss.rules[0].takes(t).unwrap();
+        let meta = |file: &str| mdm_torrent::Meta {
+            name: file.into(),
+            info_hash: "0123456789abcdef0123456789abcdef01234567".into(),
+            files: vec![mdm_torrent::FileEntry {
+                path: file.into(),
+                size: 5,
+                padding: false,
+            }],
+            piece_length: 16384,
+            torrent: Vec::new(),
+            peers: Vec::new(),
+        };
 
         // Its first release can't be fetched: the next one is taken.
         fetched(&mut app, feed, &["My Show S01E02 1080p"]);
@@ -37575,25 +37588,25 @@ mod rss_episode_tests {
         looked(&mut app, (feed, rule), "My Show S01E02 1080p", failed);
         assert!(takes(&app, "My Show S01E02 720p"), "it was never added");
 
+        // A fake one, only an excluded file in it (#2696), isn't added either.
+        app.settings.torrent_excluded = vec!["*.exe".into()];
+        fetched(&mut app, feed, &["My Show S01E02 WEB"]);
+        let fake = Ok(meta("My.Show.S01E02.exe"));
+        looked(&mut app, (feed, rule), "My Show S01E02 WEB", fake);
+        assert!(app.items.is_empty());
+        assert!(
+            takes(&app, "My Show S01E02 720p"),
+            "nothing of it was added"
+        );
+
         // Being looked up: MDM closed now has not added it.
         fetched(&mut app, feed, &["My Show S01E02 720p"]);
         assert!(!takes(&app, "My Show S01E02 REPACK"), "the 720p is taken");
         assert_eq!(saved(&app), [""; 0], "saved as added while it is looked up");
 
         // Added: the rule has the episode, now and after a restart.
-        let meta = mdm_torrent::Meta {
-            name: "My.Show.S01E02.720p.mkv".into(),
-            info_hash: "0123456789abcdef0123456789abcdef01234567".into(),
-            files: vec![mdm_torrent::FileEntry {
-                path: "My.Show.S01E02.720p.mkv".into(),
-                size: 5,
-                padding: false,
-            }],
-            piece_length: 16384,
-            torrent: Vec::new(),
-            peers: Vec::new(),
-        };
-        looked(&mut app, (feed, rule), "My Show S01E02 720p", Ok(meta));
+        let real = Ok(meta("My.Show.S01E02.720p.mkv"));
+        looked(&mut app, (feed, rule), "My Show S01E02 720p", real);
         assert_eq!(app.items.len(), 1);
         assert_eq!(saved(&app), ["S1E2"]);
         assert!(!takes(&app, "My Show S01E02 REPACK"), "each episode once");

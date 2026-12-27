@@ -656,8 +656,8 @@ impl Store {
         out
     }
 
-    /// An article rule `id` took could not be looked up: its episode isn't had, so another
-    /// release of it may be taken.
+    /// An article rule `id` took could not be looked up, or has only excluded files: its
+    /// episode isn't had, so another release of it may be taken.
     pub fn not_added(&mut self, id: u64, title: &str) {
         if let Some(r) = self.rules.iter_mut().find(|r| r.id == id)
             && let Some((s, e)) = episode(title)

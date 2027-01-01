@@ -160,6 +160,7 @@ pub fn look_up(
                     proxy,
                     ..reader.opts.clone()
                 },
+                named_over_https: reader.named_over_https,
             };
             &ruled
         }
@@ -171,7 +172,7 @@ pub fn look_up(
     tracing::info!(page = %page, video = %declared.address, "the page declares its video");
     let theirs = resolve::look_up_kept(exe, &declared.address, &declared.browser(browser));
     if let Err(e) = &theirs {
-        tracing::info!(video = %declared.address, "the page's declared video: {e}");
+        tracing::info!(video = %declared.address, "the page's declared video: {e:?}");
     }
     settle(first, declared, theirs)
 }
@@ -222,10 +223,13 @@ fn settle(
 /// The video the page at `url` declares, read with the browser's Referer, User-Agent and Cookie
 /// header for it; none when the page can't be read or declares none clearly.
 fn read(url: &Url, browser: &FromBrowser, reader: &crate::streams::Engine) -> Option<Declared> {
-    use reqwest::header::{COOKIE, HeaderMap, HeaderValue, REFERER};
+    use reqwest::header::{COOKIE, HeaderMap, REFERER};
     let mut headers = HeaderMap::new();
     for (name, value) in [(REFERER, &browser.referer), (COOKIE, &browser.cookies)] {
-        if let Some(v) = value.as_deref().and_then(|v| HeaderValue::from_str(v).ok()) {
+        if let Some(v) = value
+            .as_deref()
+            .and_then(|v| mdm_engine::header_value(v).ok())
+        {
             headers.insert(name, v);
         }
     }

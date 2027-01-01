@@ -267,6 +267,9 @@ pub struct Settings {
     /// Its frame's width, dragged with its splitter.
     pub preview_width: u32,
     pub view: Option<crate::app::View>,
+    /// View → Toolbar (#2741): its buttons, their order and their look (toolbar.rs).
+    #[serde(deserialize_with = "crate::toolbar::or_standard")]
+    pub toolbar: crate::toolbar::Layout,
     /// View → Dark Mode support (IDM 6.37): follow Windows' dark app mode; off = always light.
     pub dark_mode_support: bool,
     /// View → Always dark (#60): dark whatever the system says (a desktop that reports no
@@ -318,6 +321,9 @@ pub struct Settings {
     pub launch_on_startup: bool,
     /// View → Language: a catalog's code (`ar`, `pt-br`…); `None` follows Windows.
     pub language: Option<String>,
+    /// View → Layout direction (#2741): windows laid out as the language is written, or always
+    /// left to right or right to left.
+    pub layout_direction: crate::direction::Layout,
     /// The language has been chosen once (in the installer's wizard or the first start's
     /// picker); until then the first start asks (langpick.rs).
     pub language_asked: bool,
@@ -691,9 +697,15 @@ pub struct Settings {
     /// Torrent settings → "Watch this folder for .torrent files" (#2738): empty (the default):
     /// none. Each .torrent new there is added (`torrentwatch.rs`).
     pub torrent_watch_dir: String,
-    /// … "Add them without asking": straight to the Torrents folder, started, instead of Add
+    /// … "Add them without asking": straight away, as Watched folder... says, instead of Add
     /// torrent for each (off by default).
     pub torrent_watch_quiet: bool,
+    /// Watched folder...: where its torrents are saved (empty: the Torrents category's folder).
+    pub torrent_watch_save: String,
+    /// … added without starting them (they wait in the main queue), when added without asking.
+    pub torrent_watch_later: bool,
+    /// … what becomes of the .torrent once added (left where it is by default).
+    pub torrent_watch_after: crate::torrentwatch::After,
     /// Torrent settings → Banned peers (#2738): addresses torrents never connect to (a peer
     /// banned from a torrent's Peers tab lands here); empty by default.
     pub torrent_banned: Vec<String>,
@@ -940,6 +952,7 @@ impl Default for Settings {
             show_categories: true,
             branches: [true, false, false, false],
             preview_pane: false,
+            toolbar: Default::default(),
             preview_width: crate::preview::DEFAULT_WIDTH,
             view: None,
             dark_mode_support: true,
@@ -958,6 +971,7 @@ impl Default for Settings {
             limits_warn: true,
             launch_on_startup: false,
             language: None,
+            layout_direction: Default::default(),
             language_asked: false,
             helpers_asked: false,
             category_folders_initialized: false,
@@ -1081,6 +1095,9 @@ impl Default for Settings {
             torrent_extra_trackers: Vec::new(),
             torrent_watch_dir: String::new(),
             torrent_watch_quiet: false,
+            torrent_watch_save: String::new(),
+            torrent_watch_later: false,
+            torrent_watch_after: crate::torrentwatch::After::Keep,
             torrent_banned: Vec::new(),
             torrent_excluded: Vec::new(),
             torrent_create_folder: true,
@@ -1668,20 +1685,66 @@ impl Settings {
         }
     }
 
+    /// Browsers send a proxy address without its login (#3996). Use the login from
+    /// Manual only for that very proxy. Compare parsed addresses (including the
+    /// protocol and effective port), then use the address from Options throughout.
+    fn matching_manual_proxy(&self, context: &mdm_ipc::Command) -> Option<mdm_engine::Proxy> {
+        use mdm_engine::Proxy;
+        if self.proxy_mode != 3 || self.proxy_user.is_empty() {
+            return None;
+        }
+        let browser = url::Url::parse(context.proxy.as_deref()?).ok()?;
+        let Proxy::Manual {
+            url,
+            login: Some(login),
+            ..
+        } = self.proxy()
+        else {
+            return None;
+        };
+        let manual = url::Url::parse(&url).ok()?;
+        // A SOCKS host is opaque to Url, so its DNS name may keep mixed case.
+        let bare = |u: &url::Url| {
+            u.username().is_empty()
+                && u.password().is_none()
+                && matches!(u.path(), "" | "/")
+                && u.query().is_none()
+                && u.fragment().is_none()
+        };
+        if !bare(&manual)
+            || !bare(&browser)
+            || manual.scheme() != browser.scheme()
+            || manual.port_or_known_default() != browser.port_or_known_default()
+            || !manual.host_str()?.eq_ignore_ascii_case(browser.host_str()?)
+        {
+            return None;
+        }
+        // The browser selected this route for the request, even when Options
+        // would use it for only one of HTTP and HTTPS.
+        Some(Proxy::Manual {
+            url,
+            login: Some(login),
+            http: true,
+            https: true,
+        })
+    }
+
     /// The proxy for a download that came with `context` (#42): the browser's own, when it used
     /// one for it (a VPN or proxy extension, or its settings) and "Use proxy/socks from a
-    /// browser's request" is on; else [`Self::proxy`]. A proxy the extension logs in to is
-    /// refused (`browser_proxy_refused`), never replaced by a direct connection.
+    /// browser's request" is on; else [`Self::proxy`]. A proxy only the extension can log
+    /// in to is refused (`browser_proxy_refused`), never replaced by a direct connection.
     pub fn proxy_for(&self, context: &mdm_ipc::Command) -> mdm_engine::Proxy {
         use mdm_engine::Proxy;
         if self.proxy_from_browser {
             if let Some(url) = &context.proxy {
-                return Proxy::Manual {
-                    url: url.clone(),
-                    login: None,
-                    http: true,
-                    https: true,
-                };
+                return self
+                    .matching_manual_proxy(context)
+                    .unwrap_or_else(|| Proxy::Manual {
+                        url: url.clone(),
+                        login: None,
+                        http: true,
+                        https: true,
+                    });
             }
             if let Some(script) = &context.proxy_pac {
                 return Proxy::Pac {
@@ -1703,7 +1766,8 @@ impl Settings {
         context: &mdm_ipc::Command,
     ) -> Option<String> {
         let rule_says = self.site_settings(url).proxy.is_some();
-        (self.proxy_from_browser && context.proxy_login && !rule_says).then(|| {
+        (self.proxy_from_browser && context.proxy_login && !rule_says
+            && self.matching_manual_proxy(context).is_none()).then(|| {
             // i18n: an error: the browser's VPN or proxy extension logs in to its proxy itself, and MDM can't; Options → Proxy / Socks → Network adapter is where an adapter can be chosen
             crate::i18n::t(
                 "the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks",
@@ -2107,6 +2171,7 @@ pub fn share_video_settings(s: &Settings) {
     mdm_tools::video::set_chapters(s.video_chapters);
     mdm_tools::video::set_split_chapters(s.video_split_chapters);
     mdm_tools::video::set_cover(s.video_cover);
+    mdm_tools::video::set_interface_language(crate::i18n::code());
     // Shared at every frame: written only when it changed.
     if *SOUND_LANGUAGE.read().unwrap_or_else(|e| e.into_inner()) != s.video_sound_language {
         *SOUND_LANGUAGE.write().unwrap_or_else(|e| e.into_inner()) = s.video_sound_language.clone();
@@ -3304,6 +3369,90 @@ mod tests {
             serde_json::from_str(r#"{"conn_exceptions": [["ftp.slow.org", 1]]}"#).unwrap();
         assert!(old.site_rules.is_empty());
         assert_eq!(old.connections_for(&url("ftp://ftp.slow.org/a")), 1);
+    }
+
+    /// #3996: Firefox supplies the address, never the login. It may already have seen
+    /// a challenge from the proxy by the time it hands the download over.
+    #[test]
+    fn browser_proxy_keeps_the_matching_manual_login() {
+        let target = url::Url::parse("https://download.example.test/file").unwrap();
+        let mut settings = Settings {
+            proxy_mode: 3,
+            proxy_host: "PROXY.example.test".into(),
+            proxy_port: "3128".into(),
+            proxy_http: true,
+            proxy_https: true,
+            proxy_user: "ann".into(),
+            proxy_pass: "pw".into(),
+            proxy_from_browser: true,
+            ..Default::default()
+        };
+        let mut browser = mdm_ipc::Command {
+            proxy: Some("http://proxy.example.test:3128".into()),
+            ..Default::default()
+        };
+        for challenged in [false, true] {
+            browser.proxy_login = challenged;
+            assert_eq!(settings.browser_proxy_refused(&target, &browser), None);
+            assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+        }
+        settings.proxy_port.clear();
+        browser.proxy = Some("http://proxy.example.test:80".into());
+        assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+        settings.proxy_host = "socks5h://PROXY.example.test:1080".into();
+        browser.proxy = Some("socks5h://proxy.example.test:1080".into());
+        assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+    }
+
+    #[test]
+    fn browser_proxy_never_borrows_an_unrelated_login() {
+        let target = url::Url::parse("https://download.example.test/file").unwrap();
+        let mut settings = Settings {
+            proxy_mode: 3,
+            proxy_host: "proxy.example.test".into(),
+            proxy_port: "3128".into(),
+            proxy_user: "ann".into(),
+            proxy_pass: "pw".into(),
+            proxy_from_browser: true,
+            ..Default::default()
+        };
+        let refused = |settings: &Settings, address: &str| {
+            let browser = mdm_ipc::Command {
+                proxy: Some(address.into()),
+                proxy_login: true,
+                ..Default::default()
+            };
+            assert!(
+                settings.browser_proxy_refused(&target, &browser).is_some(),
+                "{address}"
+            );
+            assert_eq!(
+                settings.download_proxy(&target, &browser),
+                mdm_engine::Proxy::Manual {
+                    url: address.into(),
+                    login: None,
+                    http: true,
+                    https: true,
+                }
+            );
+        };
+        for other in [
+            "http://elsewhere.test:3128",
+            "http://proxy.example.test:3129",
+            "https://proxy.example.test:3128",
+            "http://other@proxy.example.test:3128",
+            "http://proxy.example.test:3128/path",
+            "http://proxy.example.test:3128/?other",
+            "not an address",
+        ] {
+            refused(&settings, other);
+        }
+        let same = "http://proxy.example.test:3128";
+        settings.proxy_mode = 0;
+        refused(&settings, same);
+        settings.proxy_mode = 3;
+        settings.proxy_user.clear();
+        refused(&settings, same);
     }
 
     /// #1960: which proxy a download gets before its own: the first rule that names its site

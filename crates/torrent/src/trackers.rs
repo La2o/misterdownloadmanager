@@ -199,10 +199,11 @@ pub fn missing(have: &[String], offered: &[String], proxied: bool) -> Vec<String
     out
 }
 
-/// The parts of a magnet link MDM reads (BEP 9): its hash (`xt`), its name (`dn`) and its
-/// trackers (`tr`). The rest isn't passed on: the files are chosen in Add torrent, not by the
-/// link (`so=`).
-const MAGNET_KEYS: [&str; 3] = ["xt", "dn", "tr"];
+/// The parts of a magnet link MDM reads (BEP 9): its hash (`xt`), its name (`dn`), its trackers
+/// (`tr`) and its web seeds (`ws`, #2155; the session leaves out those it may not contact, as
+/// for a .torrent's `url-list`). The rest isn't passed on: the files are chosen in Add torrent,
+/// not by the link (`so=`).
+const MAGNET_KEYS: [&str; 4] = ["xt", "dn", "tr", "ws"];
 
 /// The most peers one magnet link may name (`x.pe`, [`magnet_peers`]).
 pub const MAX_MAGNET_PEERS: usize = 50;
@@ -275,7 +276,11 @@ pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
                 Some((k, v)) if k == "tr" => {
                     allowed(&v, proxied).then_some(std::borrow::Cow::Borrowed(pair))
                 }
-                Some((k, v)) if k == "xt" => Some(normalize_magnet_xt(pair, &v)),
+                // Only a BitTorrent hash: librqbit refuses the whole link for any other's.
+                Some((k, v)) if k == "xt" => v
+                    .get(..9)
+                    .is_some_and(|p| p.eq_ignore_ascii_case("urn:btih:") || p == "urn:btmh:")
+                    .then(|| normalize_magnet_xt(pair, &v)),
                 Some((k, _)) if MAGNET_KEYS.contains(&k.as_ref()) => {
                     Some(std::borrow::Cow::Borrowed(pair))
                 }
@@ -576,20 +581,33 @@ fn tracker_entries(bytes: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
     Some(entries)
 }
 
+/// Stop at the first complete dictionary (#3933). librqbit expects the input to end there.
+/// Leave incomplete or malformed input for it to reject, and never rewrite the info bytes.
+pub(super) fn torrent_bytes(b: &[u8]) -> &[u8] {
+    &b[..dictionary(b, |_, _| {}).unwrap_or(b.len())]
+}
+
 /// The top-level dictionary's entries: each key and its value's bytes.
 fn top_level(b: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
+    let mut out = Vec::new();
+    dictionary(b, |key, value| out.push((key, value)))?;
+    Some(out)
+}
+
+/// Visit the entries and return the position just after the closing `e`. String lengths
+/// and nesting determine which `e` ends the dictionary, even inside binary piece hashes.
+fn dictionary<'a>(b: &'a [u8], mut visit: impl FnMut(&'a [u8], &'a [u8])) -> Option<usize> {
     if b.first() != Some(&b'd') {
         return None;
     }
     let mut at = 1;
-    let mut out = Vec::new();
     while *b.get(at)? != b'e' {
         let (key, next) = string(b, at)?;
         let end = skip(b, next, 0)?;
-        out.push((key, &b[next..end]));
+        visit(key, &b[next..end]);
         at = end;
     }
-    (at + 1 == b.len()).then_some(out)
+    Some(at + 1)
 }
 
 /// A string at `at`: its bytes, and where it ends.
@@ -767,22 +785,28 @@ mod tests {
         assert!(in_magnet("magnet:?xt=urn:btih:abc").is_empty());
     }
 
-    /// Only the hash, the name and the trackers go on: a file range (`so=`) and anything else
-    /// the link carries, however its name is written, never reach librqbit.
+    /// Only the hash, the name, the trackers and the web seeds go on: a file range (`so=`) and
+    /// anything else the link carries, however its name is written, never reach librqbit.
     #[test]
     fn magnets_keep_only_the_parts_mdm_reads() {
         let hash = "xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
         let tr = "tr=udp%3A%2F%2Ft.example%3A1337";
         let m = format!(
             "magnet:?{hash}&so=0-99999999999&dn=a%20b&%73o=1-99999999999&x.pe=10.0.0.1:6881&\
-             ws=http%3A%2F%2F10.0.0.1%2Ff&xl=5&SO=2&{tr}&noequals&&kt=a"
+             ws=http%3A%2F%2Fa.example%2Ff&xl=5&SO=2&{tr}&noequals&&kt=a&%77s=http://b.example/"
         );
         let out = filter_magnet(&m, false);
-        assert_eq!(out, format!("magnet:?{hash}&dn=a%20b&{tr}"));
+        assert_eq!(
+            out,
+            format!(
+                "magnet:?{hash}&dn=a%20b&ws=http%3A%2F%2Fa.example%2Ff&{tr}&%77s=http://b.example/"
+            )
+        );
         let read = librqbit::Magnet::parse(&out).unwrap();
         assert_eq!(read.get_select_only(), None);
         assert_eq!(read.name.as_deref(), Some("a b"));
         assert_eq!(read.trackers, ["udp://t.example:1337"]);
+        assert_eq!(read.web_seeds, ["http://a.example/f", "http://b.example/"]);
         // librqbit reads a link's range itself; once filtered there is none.
         let small = format!("magnet:?{hash}&so=0-3,7");
         assert_eq!(
@@ -825,6 +849,21 @@ mod tests {
             magnet_peers(&format!("magnet:?xt=urn:btih:abc{many}"), |_| true).len(),
             MAX_MAGNET_PEERS
         );
+    }
+
+    /// A link made for several networks (`urn:ed2k:`, `urn:sha1:`) is read by its BitTorrent
+    /// hash, wherever that stands among them.
+    #[test]
+    fn a_magnet_with_other_networks_hashes_keeps_its_bittorrent_one() {
+        let hash = "xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+        let link = format!(
+            "magnet:?xt=urn:ed2k:354B15E68FB8F36D7CD88FF94116CDC1&{hash}&dn=a\
+             &xt=urn:sha1:YNCKHTQCWBTRNJIV4WNAE52SJUQCZO5C"
+        );
+        assert!(librqbit::Magnet::parse(&link).is_err());
+        let out = filter_magnet(&link, false);
+        assert_eq!(out, format!("magnet:?{hash}&dn=a"));
+        assert!(librqbit::Magnet::parse(&out).unwrap().as_id20().is_some());
     }
 
     #[test]

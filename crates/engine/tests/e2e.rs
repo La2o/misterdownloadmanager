@@ -2283,6 +2283,25 @@ async fn resume_across_copies_with_their_own_etags_goes_on_by_their_bytes() {
 /// The same CDN met part way through a new download (#3486: it stopped at 50-80 % when a
 /// connection landed on another edge server, whose copy has its own ETag and date): it goes on,
 /// segmented, and the file is whole.
+/// Reconnects after truncated ranged answers, across several validator-less edge copies and
+/// concurrent connections, keep every saved byte aligned.
+#[tokio::test]
+async fn reconnect_truncation_without_validators_keeps_known_bytes() {
+    let s =
+        server("rate=2M&drop_after=300K&drop_every=2&nodes=2&node_validators=none&etag=none").await;
+    let (log, size) = fetch(&s, "/gen/8M/reconnect.bin?seed=42", 42, fast_opts()).await;
+    assert_eq!(size, 8 << 20);
+    let ranged = log.iter().filter(|e| e.range.is_some()).count();
+    assert!(
+        ranged >= 4 && log.iter().filter(|e| e.status == 206).count() >= 2,
+        "ranged connections reconnected and restarted after truncation: {:?}",
+        log.iter()
+            .map(|e| (e.status, e.range.clone(), e.if_range.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(max_concurrent(&log) >= 2, "concurrent reconnects exercised");
+}
+
 #[tokio::test]
 async fn another_edge_copy_met_part_way_goes_on_by_its_bytes() {
     // Each answer cut after 1 MiB: the connections reconnect as they go, as over a far, unsteady
@@ -4235,7 +4254,7 @@ async fn handed_over(
 
 /// #630: a site that refuses MDM the link (FileHippo's 412) while the browser's own download of
 /// it ended on another host (its CDN): the download goes on from there, without the link's
-/// cookie (another host) but with the page as Referer.
+/// cookie (another host) and with only the page's origin as Referer, as browsers send it (#3298).
 #[tokio::test]
 async fn a_refused_link_goes_on_where_the_browser_download_ended() {
     let s = server("rate=20M").await;
@@ -4294,7 +4313,7 @@ async fn a_refused_link_goes_on_where_the_browser_download_ended() {
             "{e:?}"
         );
         assert_eq!(e.cookie, None, "the link's cookie reached another host");
-        assert_eq!(e.referer.as_deref(), Some("http://127.0.0.1/program/"));
+        assert_eq!(e.referer.as_deref(), Some("http://127.0.0.1/"));
     }
 }
 
@@ -4485,7 +4504,7 @@ async fn a_link_behind_a_bot_check_goes_on_where_the_browser_download_ended() {
         .expect("every request ends");
     let log = s.log();
     // The mirror address never gave a byte; every byte came from the CDN's host, without the
-    // link's cookie (another host) and with the page as Referer.
+    // link's cookie (another host).
     assert!(
         log.iter()
             .filter(|e| e

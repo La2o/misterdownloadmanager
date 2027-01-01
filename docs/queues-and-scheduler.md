@@ -28,7 +28,9 @@ The **Q** column shows which downloads are in a queue. Under **Queues** in the c
 - **Downloads → Start queue** and **Downloads → Stop queue** list them too.
 - Or right-click a queue under **Queues** and choose **Start now** or **Stop**.
 
-A running queue starts its downloads in list order, a few at a time (four by default). When one fails, it moves to the end of the queue and is tried again 30 seconds later. The queue stops when nothing is left to download.
+A running queue starts its downloads in list order, a few at a time (four by default). When one fails, it moves to the end of the queue and is usually tried again 30 seconds later. The queue stops when nothing is left to download.
+
+If a YouTube video fails with an error that suggests yt-dlp may be out of date, the queue waits 2 minutes before trying that video again. Further attempts wait 5 minutes, then 15, then 30 minutes each. Other downloads can start while it waits. The download's log keeps the reason it failed, and the progress window shows it while MDM checks for a newer yt-dlp.
 
 ## The Scheduler window
 
@@ -118,7 +120,7 @@ Hang up, Exit and Turn off wait until no download is running or finishing any mo
 
 ## Files in the queue
 
-- **Download [N] files at the same time** — how many of the queue's downloads run together. The rest wait their turn. A torrent that gets no data for 5 minutes (it finds no peers, or none that send) doesn't hold its place: it keeps running and looking for peers, and the next download starts meanwhile. Once data comes again it counts again (the queue starts nothing new until one of its downloads is done). Its event log says when it stalled.
+- **Download [N] files at the same time** — how many of the queue's downloads run together once the queue is started. The rest wait their turn. Downloads you start yourself, with **Resume** or **Start Download**, run at once, whatever the number; one that is in the queue takes one of its places while it runs. A torrent that gets no data for 5 minutes (it finds no peers, or none that send) doesn't hold its place: it keeps running and looking for peers, and the next download starts meanwhile. Once data comes again it counts again (the queue starts nothing new until one of its downloads is done). Its event log says when it stalled.
 - The list shows the queue's downloads in the order they will run. Drag a file to the line where you want it to run. Ctrl- or Shift-select several files to move them together, in their current order. To select several with the mouse alone, draw a box, as in File Explorer's details view: a drag on a file's name moves the file, while a drag from the empty part of another column (Size, Status, Time left), from right of the columns or from below the last file draws a box, and the files it touches are selected (hold **Ctrl** to add them to what is selected). After a box, the arrow keys and Shift go on from it. Hold near the top or bottom to scroll a long queue, then choose **Apply**. The arrow buttons move the selection down or up one place, and the cross takes it out of the queue.
 - **Resize a column** of that list: drag the line between two titles, as in the main download list; double-click the line to fit the column to its longest entry, so long file names show whole. MDM keeps the widths for the next time you open the Scheduler.
 

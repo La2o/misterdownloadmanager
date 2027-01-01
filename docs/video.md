@@ -66,7 +66,7 @@ On the command line, `update-helpers` checks and updates them all and prints the
 
 MDM uses the yt-dlp, ffmpeg and gallery-dl it downloads and keeps up to date, on every system where it has a copy of its own to offer. A copy that happens to be on your computer (on your `PATH`, from pip, a package manager or Homebrew) is not used on its own: an old one there would make every video fail, and MDM couldn't update it. To use yours anyway, pick it with **Use another program...** (below). Only where MDM has no copy of its own for your system or processor (gallery-dl on macOS and on Linux on ARM, ffmpeg in a Flatpak, which comes with its runtime) does it use the one it finds on your `PATH` and in the usual package-manager folders, which your package manager keeps up to date.
 
-Already have yt-dlp or ffmpeg for another program? Use those instead of a second copy: in **Download video from a page**, click **Helpers...**, then **Use another program...** beside yt-dlp or ffmpeg, and choose the program. MDM runs it once to check that it is that program, and uses it from then on, the command line too. MDM doesn't update a program you chose: keep it up to date yourself (yt-dlp: `yt-dlp -U`, or your package manager). **Use MDM's own copy** goes back to the one MDM downloads and checks.
+Already have yt-dlp or ffmpeg for another program? Use those instead of a second copy: in **Download video from a page**, click **Helpers...**, then **Use another program...** beside yt-dlp or ffmpeg, and choose the program. MDM runs it once to check that it is that program, and uses it from then on, the command line too. A yt-dlp older than 2023.03.03 is refused, with a message that says so: it doesn't know every option MDM may need. One chosen earlier that is too old is asked its version again once you update it. MDM doesn't update a program you chose: keep it up to date yourself (yt-dlp: `yt-dlp -U`, or your package manager). **Use MDM's own copy** goes back to the one MDM downloads and checks; when a video fails in a way an out-of-date yt-dlp does, **Download video** says so and offers that button.
 
 ![The Helpers window: yt-dlp, ffmpeg and gallery-dl, each with Use another program... and its Install button, and the JavaScript runtime for YouTube](images/help/video-helpers.webp)
 *Helpers...: use your own yt-dlp or ffmpeg instead.*
@@ -103,7 +103,7 @@ A distribution's yt-dlp can also be too old for YouTube: if the list stays short
    - **Audio only OPUS**: an `.opus` file. When the site's sound is Opus already (YouTube's usually is), it's only moved into that file, not converted, so nothing is lost.
    - **Audio only FLAC**: a lossless `.flac` file, for a library or a program that wants FLAC. It can't add quality: the site's sound is already compressed with losses, and FLAC keeps it exactly as it came, in a file several times bigger. The window says so when you choose it.
 2. Pick one. Without ffmpeg, only the qualities that come with their sound are listed, and no MP3, Opus or FLAC (ffmpeg makes them).
-3. Check **Save to** (the Video category's folder by default) and **File name**, which comes from the video's title. A long title is shortened, at the end of a word, so that the files saved beside the video while it downloads fit the system's limit on a path's length; a name you type is kept as you typed it. The box after it is the file type: the quality's own (MP4), or **MKV** (see [MP4 or MKV](#container)).
+3. Check **Save to** (the Video category's folder by default) and **File name**, which comes from the video's title. The box beside the name shows the file type, so you can type `My talk` to save `My talk.mp4` when MP4 is selected. Choose the quality's own type or **MKV** (see [MP4 or MKV](#container)). MDM drops a final full stop from the title and shortens a long title at a word boundary to leave room for the files saved beside the video while it downloads. A name you type keeps its punctuation.
 4. When the video's sound comes in several languages, choose one in **Sound** (see [The sound's language](#sound-language)). Choose **Subtitles** if you want them (see below). **Embed chapters** is ticked: see [Chapters](#chapters). To keep only a stretch of it, tick **Only a part**: see [Download only a part](#part). For a sound alone, **Put the video's thumbnail in the audio file as its cover** is ticked: see [A cover for the sound](#cover).
 5. Click **Download Now**, or **Later** to add it to the list without starting.
 
@@ -199,9 +199,12 @@ MDM offers the same choice again for the next video when it has that language. A
 
 To keep a video's subtitles without the video (to read them, translate them, or add them to a copy you already have), choose **Subtitles only**, after the **Audio only** lines, and click **Download Now**. If **Subtitles** was on **None**, MDM picks a language at once: MDM's own language when the video has it (the uploader's subtitles before the site's automatic captions), else the video's own language, else the first one listed. Change it in **Subtitles** if you want another: the uploader's own, **All the uploader's**, or the site's automatic captions. Choosing a video again puts **Subtitles** back as it was, unless you changed the language MDM picked. **Download Now** is greyed only while **Subtitles** says **None**.
 
+When you save a thumbnail or subtitles separately, they can keep the video's title. For example, `Talk.mp4`, `Talk.jpg`, `Talk.zh.srt` and `Talk.de.srt` can sit together. If `Talk.zh.srt` already exists, another copy gets `Talk (1).zh.srt`.
+
 From the browser, the video button's menu has **Subtitles only** once MDM has looked the video up and found subtitles: one click saves them without opening the window, in the language picked among the menu's **Subtitles** chips (the one checked when the menu opens is the subtitles last chosen in **Download video**, when the video has them), else the one the window would pick (unless Options ask to see Download File Info first, as for a quality chosen there).
 
 - Only the subtitle files are saved, as they would be beside the video: SRT with ffmpeg, the site's own format (often WebVTT, `.vtt`) without it. The video and its sound aren't downloaded.
+- YouTube's automatic subtitles overlap, each line staying on under the next one. In the SRT files MDM saves, a line ends when the next begins (put into a video, they stay as the site gave them).
 - The download's row is the first subtitle file; the others are saved beside it.
 - **Put them into the video**, **Only a part** and the chapters are greyed: there is no video.
 - If the site refuses them, MDM asks once more after 20 seconds, as for a video; if none comes, the download fails and says so.
@@ -271,7 +274,7 @@ Paste the address of a playlist (`youtube.com/playlist?list=…`) or a channel's
 - **The sound's language**: every video of the list downloads with **Options → Regional → Videos' sound**'s language when it has it, else its original ([The sound's language](#sound-language)).
 - **Quality** applies to every video: **Best quality**, **Most compatible (H.264 + AAC)** (each video's best H.264 picture with AAC sound; a video that has none isn't downloaded), **Up to** a height (each video at that height, or the nearest below it), **Audio only, original**, **Audio only MP3**, **Audio only OPUS** or **Audio only FLAC**. Without ffmpeg, only the qualities that come with their sound are offered, and no MP3, Opus or FLAC. The box after it saves every video as an MP4 or an **MKV** ([MP4 or MKV](#container)).
 - The videos go into a folder named after the list, inside **Save to**, each under its own title, or under the name **File names** makes for it (see [A playlist's file names](#playlist-file-names)).
-- **Subtitles** applies to every video, as for a single one ([Subtitles](#subtitles)): saved beside each video, or put into it with **Put them into the video** (ffmpeg). The videos aren't looked up one by one, so the list offers **All the uploader's**, the language you chose last time, your interface language and English, each from the uploader or the site's automatic captions. A video that doesn't have the language chosen is saved without subtitles. A sound-only quality has none.
+- **Subtitles** applies to every video, as for a single one ([Subtitles](#subtitles)): saved beside each video, or put into it with **Put them into the video** (ffmpeg). The videos aren't looked up one by one, so the list offers **All the uploader's**, the language you chose last time, your interface language and English, each from the uploader or the site's automatic captions, and **Each video's own language**: the one it is spoken in, from the uploader when they gave it, else automatic, never a translation. A video that doesn't have the language chosen is saved without subtitles. A sound-only quality has none. **Subtitles only**, the last quality, saves just the subtitles of every video, and starts on **Each video's own language**.
 
 **Download Now** adds each video as its own download and starts the main queue, which runs as many at once as you set in the [Scheduler](queues-and-scheduler.md) (**Download N files at the same time**). **Later** adds them without starting. Adding more than 500 at once asks first.
 
@@ -333,7 +336,8 @@ cookies, the small files that keep you signed in.
   and pick that file with **...**. See [A cookie file](#a-cookie-file).
 
 Signed in, YouTube sometimes refuses what it gives a visitor: its servers answer the video with
-*HTTP Error 403: Forbidden*, or the look-up with its bot check, where a private window plays it.
+*HTTP Error 403: Forbidden*, or the look-up with its bot check or *The page needs to be
+reloaded*, where a private window plays it.
 When YouTube refuses a video anyone may watch that way, MDM looks it up once more without your
 cookies, as a private window would, and the download's log says so. A private, members' or
 age-restricted video keeps them.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -34,6 +35,9 @@ import java.io.ByteArrayInputStream
 /** What a tab tells the screen showing it ([BrowserActivity]). */
 interface TabScreen {
     fun tabChanged(tab: BrowserTab)
+    /** A page starts to load in `tab`; [pageShown]: it says it is on the screen (PageLook). */
+    fun pageStarted(tab: BrowserTab)
+    fun pageShown(tab: BrowserTab)
     fun openTab(url: String, private: Boolean, from: BrowserTab?): BrowserTab
     fun download(tab: BrowserTab, url: String, userAgent: String?, disposition: String?, mime: String?, length: Long)
     fun linkMenu(tab: BrowserTab, link: String?, image: String?)
@@ -89,6 +93,9 @@ object BrowserTabs {
         of(private).forEach { remove(it) }
     }
 
+    /** Every loaded page drawn without the graphics chip, or with it again. */
+    fun drawAll(software: Boolean) = tabs.forEach { (it.web as? PageView)?.software(software) }
+
     /** The usual tabs' addresses and titles, for the next start (private ones never). */
     fun saved(): String {
         val a = org.json.JSONArray()
@@ -104,6 +111,22 @@ class PageView(context: Context) : WebView(context) {
     /** The page's height left below the view's bottom, in the view's pixels (0 at its end). */
     fun roomBelow(): Int =
         (computeVerticalScrollRange() - computeVerticalScrollExtent() - computeVerticalScrollOffset()).coerceAtLeast(0)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        DrawFault.draw(this, canvas)
+    }
+
+    /**
+     * Drawn without the phone's graphics chip, for a phone that leaves pages black with it (#2736):
+     * slower, and a video or WebGL inside the page isn't drawn (Chromium's
+     * android_webview/docs/software_draw_deprecated.md). A video gone full screen has a view of its
+     * own, which the chip still draws.
+     */
+    fun software(on: Boolean) {
+        val type = if (on) LAYER_TYPE_SOFTWARE else LAYER_TYPE_NONE
+        if (layerType != type) setLayerType(type, null)
+    }
 }
 
 /** One tab: its page (a WebView, while it is kept loaded), its counts and what it found. */
@@ -125,6 +148,10 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
      */
     var painted = false
         private set
+
+    /** The graphics chip got this page back after a try without it (PageLook): once a page is enough. */
+    @Volatile
+    var givenBack = false
     var desktop = Browser.desktopDefault
     var error: String? = null
     var certError = false
@@ -180,6 +207,7 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             }
         }
         setUp(w)
+        w.software(Browser.softwareDrawing)
         web = w
         clickNLoad = null
         clickNLoad()
@@ -256,6 +284,28 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
     }
 
     fun userAgent(): String = web?.settings?.userAgentString ?: ""
+
+    /** Where the downloads its page starts go. */
+    private val downloads = PageDownloads()
+
+    /**
+     * A download the page started, to MDM, which asks about it in its Add a link sheet (the
+     * page's cookies and agent with it): null when it went, else why not.
+     */
+    fun handOver(address: String, userAgent: String?, disposition: String?, mime: String?, length: Long): String? =
+        BrowserNative.nativeDownload(
+            JSONObject()
+                .put("url", address)
+                .put("name", fileName(address, disposition, mime))
+                .put("mime", mime ?: JSONObject.NULL)
+                .put("size", length)
+                .put("page", url)
+                .put("cookies", cookies(address) ?: JSONObject.NULL)
+                .put("user_agent", userAgent ?: this.userAgent())
+                .put("private", private)
+                .put("ask", true)
+                .toString(),
+        )
 
     private fun newPage(address: String) {
         page = address
@@ -423,7 +473,16 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
                 painted = true
                 screen?.tabChanged(this)
             }
-            screen?.download(this, address, ua, disposition, mime, length)
+            // Its screen closed at the page's first download, or shows another tab since.
+            val to = screen ?: BrowserTabs.current?.screen
+            when (downloads.next(to != null)) {
+                PageDownloads.To.SCREEN -> to?.download(this, address, ua, disposition, mime, length)
+                PageDownloads.To.MDM -> {
+                    val why = handOver(address, ua, disposition, mime, length)
+                    Log.i(Browser.TAG, "a page's download with the browser closed: ${if (why == null) "to MDM" else "not taken"}")
+                }
+                PageDownloads.To.NOWHERE -> Log.w(Browser.TAG, "a page starts too many downloads with the browser closed: not taken")
+            }
         }
         w.setOnLongClickListener {
             val hit = w.hitTestResult
@@ -514,13 +573,17 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             tab.url = url
             tab.loading = true
             tab.screen?.tabChanged(tab)
+            tab.givenBack = false
+            tab.screen?.pageStarted(tab)
         }
 
         /** The new page is what WebView draws next (the one before, or nothing, until now). */
         override fun onPageCommitVisible(view: WebView, url: String) {
-            if (tab.painted) return
-            tab.painted = true
-            tab.screen?.tabChanged(tab)
+            if (!tab.painted) {
+                tab.painted = true
+                tab.screen?.tabChanged(tab)
+            }
+            tab.screen?.pageShown(tab)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -549,6 +612,8 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             view.evaluateJavascript(PLAYER_JS, null)
             tab.logFigures()
             tab.screen?.tabChanged(tab)
+            // On a phone that never draws the page, it may never say it is visible.
+            tab.screen?.pageShown(tab)
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

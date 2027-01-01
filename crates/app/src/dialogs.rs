@@ -356,7 +356,7 @@ fn stack_rtl() -> bool {
     if let Some(rtl) = TEST_RTL.get() {
         return rtl;
     }
-    crate::i18n::rtl()
+    crate::direction::mirrored()
 }
 
 #[cfg(test)]
@@ -510,7 +510,7 @@ impl Stack {
         // (several downloads at once), inside the work area of the screen it is on.
         if let Some(at) = remembered {
             let area = crate::scale::work_area(ctx, at / ppp).map(in_px);
-            // No work area known (macOS): the place only when it is on the main window's screen
+            // No work area known (native Wayland): the place only when it is on the main window's screen
             // (not one unplugged since), else as one never moved. An off-screen test run
             // keeps its windows where it puts them.
             let usable = area.is_some()
@@ -654,7 +654,11 @@ const CASCADE_STEP: f32 = 28.0;
 /// given by `dialog_window` before it is placed) times [`CASCADE_STEP`]; nothing for the first.
 fn cascade_offset(ctx: &egui::Context, key: egui::Id) -> egui::Vec2 {
     let k = ctx.data(|d| d.get_temp::<usize>(key.with("cascade")).unwrap_or(0)) as f32;
-    let along = if crate::i18n::rtl() { -1.0 } else { 1.0 };
+    let along = if crate::direction::mirrored() {
+        -1.0
+    } else {
+        1.0
+    };
     vec2(along * CASCADE_STEP * k, CASCADE_STEP * k)
 }
 
@@ -881,10 +885,10 @@ pub fn keep_theme(
             egui::ViewportCommand::SetTheme(crate::theme::system_theme(dark)),
         );
         ctx.data_mut(|d| d.insert_temp(theme_key, dark));
-        // Immediate child windows are revealed in a second root pass. A hidden root on
+        // Immediate child windows are revealed in a second root pass. A root out of sight on
         // macOS skips its UI on a repaint alone.
         #[cfg(target_os = "macos")]
-        if sent.is_none() && !activate {
+        if sent.is_none() {
             ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
         // The window is revealed on the next frame: make sure there is one.
@@ -1346,6 +1350,11 @@ fn dialog_window<T>(
     // A new window waits while the graphics card finishes MDM's earlier work: making it would
     // hold the window thread until then (#3345). It opens in a later pass, as it is.
     if !crate::renderer::window_may_open(ctx, vid) {
+        // Asked for with the main window: its dialog in that later pass too.
+        #[cfg(target_os = "macos")]
+        if opens_with_main(ctx, kind) {
+            owned_by_main(ctx, key, || true);
+        }
         return Outcome::Open;
     }
     // As large as the screen allows at the interface size (#262): the rest scrolls. A window the
@@ -1609,6 +1618,32 @@ fn dialog_window<T>(
             }
         }
     }
+    // Asked while the window is still hidden, as on Windows.
+    #[cfg(target_os = "macos")]
+    if matches!(out, Outcome::Open)
+        && owned_by_main(ctx, key, || {
+            let owned = owned_dialogs(ctx);
+            let front = crate::unix::macos_front_window();
+            let at = front.as_ref().map(|w| w.number);
+            let with_main = opens_with_main(ctx, kind);
+            let of_main = of_main(front, &owned, with_main);
+            // For the Mac runner's look at dialogs left behind the main window (#2735).
+            tracing::debug!(
+                "dialog {id:?} opens: the main window's: {of_main}; asked for with the main window: {with_main}, MDM active: {}, its window in front: {at:?}, the main window's dialogs: {:?}",
+                !crate::unix::macos_another_app_active(),
+                owned.numbers(),
+            );
+            of_main
+        })
+    {
+        let mut all = owned_dialogs(ctx);
+        if all.add(vid, |taken| {
+            crate::unix::macos_opening_window(&crate::i18n::os_text(title), taken)
+        }) {
+            tracing::debug!("dialog {id:?}: its window is {:?}", all.numbers().last());
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(OWNED_DIALOGS), all));
+        }
+    }
     let activate = dialog_activates_on_open(kind);
     keep_theme(
         ctx,
@@ -1769,19 +1804,229 @@ fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
     ctx.data_mut(|d| {
         d.remove::<[f32; 2]>(key.with("framed"));
         d.remove::<isize>(key.with("hwnd"));
-        d.remove::<bool>(key.with("owned"));
+    });
+    #[cfg(any(windows, target_os = "macos"))]
+    ctx.data_mut(|d| d.remove::<bool>(key.with("owned")));
+    #[cfg(target_os = "macos")]
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<OwnedDialogs>(egui::Id::unique(OWNED_DIALOGS))
+            .0
+            .retain(|(v, _)| *v != vid);
     });
 }
 
-/// Whether this opening of a dialog is owned by the main window (Windows, `win32::dialog_frame`):
+/// The open dialogs that belong to the main window ([`owned_by_main`]) on macOS, each with its
+/// window's number, which the system gives once: found by its title as it opens, then known
+/// whatever its title becomes and whatever other window has the same one. AppKit has no owned
+/// windows as Windows has: a child window moves and hides with its parent, which these don't.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug, Default, PartialEq)]
+struct OwnedDialogs(Vec<(ViewportId, isize)>);
+#[cfg(target_os = "macos")]
+const OWNED_DIALOGS: &str = "mdm-owned-dialogs";
+
+#[cfg(any(target_os = "macos", test))]
+impl OwnedDialogs {
+    /// The dialog `vid`, whose window's number `find` gives (told the numbers that are another
+    /// dialog's), asked until it has one. Whether it was added.
+    fn add(&mut self, vid: ViewportId, find: impl FnOnce(&[isize]) -> Option<isize>) -> bool {
+        if self.0.iter().any(|(v, _)| *v == vid) {
+            return false;
+        }
+        let Some(number) = find(&self.numbers()) else {
+            return false;
+        };
+        self.0.push((vid, number));
+        true
+    }
+
+    fn numbers(&self) -> Vec<isize> {
+        self.0.iter().map(|(_, n)| *n).collect()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn owned_dialogs(ctx: &egui::Context) -> OwnedDialogs {
+    ctx.data(|d| d.get_temp(egui::Id::unique(OWNED_DIALOGS)))
+        .unwrap_or_default()
+}
+
+/// When [`keep_above_main`] asks for the windows' order. AppKit may bring the pressed window to
+/// the front only after the frame that sees the press: asked once then, the dialogs were still
+/// above, and stayed behind afterwards (the Mac runner showed it). So after a change it is asked
+/// again for [`ORDER_SETTLES`], every [`ORDER_AGAIN`]; else at most once a second. Not at each
+/// frame: with ten dialogs open one look took the runner 1 to 48 ms. A frame that comes sooner
+/// than that asks for one more when the second is over: what brought it (a click on macOS's own
+/// title bar, Mission Control) may have changed the order with no frame after it.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug, Default)]
+struct OrderWatch {
+    key: usize,
+    owned: OwnedDialogs,
+    /// The main window's pass that had the last press or release counted.
+    press: Option<u64>,
+    changed: Option<std::time::Instant>,
+    asked: Option<std::time::Instant>,
+}
+#[cfg(any(target_os = "macos", test))]
+const ORDER_SETTLES: std::time::Duration = std::time::Duration::from_millis(500);
+#[cfg(any(target_os = "macos", test))]
+const ORDER_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
+
+#[cfg(any(target_os = "macos", test))]
+impl OrderWatch {
+    /// One frame, with the key window and the dialogs as they are now: whether to ask, and when
+    /// a frame must run to ask again (None: nothing to wait for). `press`: the main window's
+    /// pass, when a press or a release is in it. Counted once: a minimized window has no new
+    /// pass, and its last one's press would be read again at every tick.
+    fn frame(
+        &mut self,
+        key: usize,
+        owned: &OwnedDialogs,
+        press: Option<u64>,
+        now: std::time::Instant,
+    ) -> (bool, Option<std::time::Duration>) {
+        let pressed = press.is_some() && press != self.press;
+        let changed = pressed || self.key != key || self.owned != *owned;
+        if pressed {
+            self.press = press;
+        }
+        if changed {
+            self.key = key;
+            self.owned = owned.clone();
+            self.changed = Some(now);
+        }
+        let settling = self
+            .changed
+            .is_some_and(|t| now.duration_since(t) <= ORDER_SETTLES);
+        let every = if settling {
+            ORDER_AGAIN
+        } else {
+            std::time::Duration::from_secs(1)
+        };
+        let since = self.asked.map(|t| now.duration_since(t));
+        if changed || since.is_none_or(|t| t >= every) {
+            self.asked = Some(now);
+            return (true, settling.then_some(ORDER_AGAIN));
+        }
+        (false, since.map(|t| every - t))
+    }
+}
+
+/// macOS, each frame: the main window's dialogs stay above it, as Windows keeps an owned window
+/// (a click on the main window put it over them, and a dialog left open was lost behind it).
+/// The windows' order is asked for when it may have changed ([`OrderWatch`]): a press or a release
+/// in the main window, another key window, another dialog.
+#[cfg(target_os = "macos")]
+pub fn keep_above_main(ctx: &egui::Context) {
+    let owned = owned_dialogs(ctx);
+    if owned.0.is_empty() {
+        return;
+    }
+    let key = crate::unix::macos_key_window();
+    // Released too: a press may be held for longer than the order takes to settle.
+    let press = ctx
+        .input_for(ViewportId::ROOT, |i| {
+            i.pointer.any_pressed() || i.pointer.any_released()
+        })
+        .then(|| ctx.cumulative_pass_nr_for(ViewportId::ROOT));
+    let (ask, again) = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<OrderWatch>(egui::Id::unique("mdm-owned-dialogs-seen"))
+            .frame(key, &owned, press, std::time::Instant::now())
+    });
+    if ask {
+        let (order, lifted) = crate::unix::macos_keep_above_main(&owned.numbers());
+        if !lifted.is_empty() {
+            tracing::debug!(
+                "the windows' order: {order:?}, front to back; put above the main window: {lifted:?}"
+            );
+        }
+    }
+    if let Some(after) = again {
+        ctx.request_repaint_after_for(after, ViewportId::ROOT);
+    }
+}
+
+/// A window of MDM's as [`works_in_main`], [`behind_main`] and [`opening_window`] see it.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MacWindow {
+    /// The system's number of it.
+    pub number: isize,
+    pub title: String,
+    pub visible: bool,
+}
+
+/// Whether the user works in the main window: the window in front is the main one or one of its
+/// dialogs (`owned`), as `win32::main_in_front` says it on Windows.
+#[cfg(any(target_os = "macos", test))]
+fn works_in_main(front: MacWindow, owned: &OwnedDialogs) -> bool {
+    front.title == crate::MAIN_TITLE || owned.numbers().contains(&front.number)
+}
+
+/// Where [`main_comes_forward`] keeps its pass.
+#[cfg(any(target_os = "macos", test))]
+const MAIN_FORWARD: &str = "mdm-main-comes-forward";
+
+/// macOS: a command brings the main window forward in this pass (`App::show_window`). AppKit does
+/// it only once the pass is over, so a dialog the command opens as well is made while the program
+/// the user came from is still in front ([`opens_with_main`]).
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn main_comes_forward(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr_for(ViewportId::ROOT);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(MAIN_FORWARD), pass));
+}
+
+/// Whether a dialog opening now was asked for together with the main window: in the very pass
+/// that brings it forward. A notice comes up by itself, whatever else the pass does.
+#[cfg(any(target_os = "macos", test))]
+fn opens_with_main(ctx: &egui::Context, kind: Kind) -> bool {
+    let pass = ctx.cumulative_pass_nr_for(ViewportId::ROOT);
+    !matches!(kind, Kind::Notice { .. })
+        && ctx.data(|d| d.get_temp::<u64>(egui::Id::unique(MAIN_FORWARD))) == Some(pass)
+}
+
+/// macOS: whether a dialog opening now is the main window's ([`owned_by_main`]). `front` is MDM's
+/// window in front, none while another program is active; `with_main`: [`opens_with_main`].
+#[cfg(any(target_os = "macos", test))]
+fn of_main(front: Option<MacWindow>, owned: &OwnedDialogs, with_main: bool) -> bool {
+    with_main || front.is_some_and(|front| works_in_main(front, owned))
+}
+
+/// Of MDM's windows on the screen, front to back (`order`): which of the main window's dialogs
+/// (`owned`, their numbers) are behind it, front to back. Each put right above the main window in
+/// that order, they keep their own.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn behind_main(order: &[MacWindow], owned: &[isize]) -> Vec<usize> {
+    let Some(main) = order.iter().position(|w| w.title == crate::MAIN_TITLE) else {
+        return Vec::new();
+    };
+    (main + 1..order.len())
+        .filter(|i| owned.contains(&order[*i].number))
+        .collect()
+}
+
+/// The window of a dialog that is opening, by its `title`: hidden until it has its theme
+/// ([`keep_theme`]), so one already on the screen with the same title isn't it, nor one of the
+/// main window's other dialogs (`taken`).
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn opening_window(all: &[MacWindow], title: &str, taken: &[isize]) -> Option<isize> {
+    all.iter()
+        .find(|w| !w.visible && w.title == title && !taken.contains(&w.number))
+        .map(|w| w.number)
+}
+
+/// Whether this opening of a dialog is owned by the main window (Windows, `win32::dialog_frame`;
+/// macOS, [`keep_above_main`]):
 /// when it opens while the user works in the main window (`main_in_front`: it, or a dialog it
 /// owns, in front), as IDM's dialogs are. One that opens over another program (Download File
 /// Info or the duplicate question the browser asked for, a notice) or over a window of ours that
 /// stands on its own (a progress window's question) stands on its own too: activating an owned
-/// window brings its owner forward with it, so the main window came up behind it. Asked once per
+/// window brings its owner forward with it, so the main window came up behind it. On macOS one
+/// asked for with the main window is the main window's too ([`opens_with_main`]). Asked once per
 /// opening, while the window is still hidden (before it takes the focus itself); a frame applied
 /// again (a new size, another monitor's scale) keeps the answer.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn owned_by_main(ctx: &egui::Context, key: egui::Id, main_in_front: impl FnOnce() -> bool) -> bool {
     let owned = key.with("owned");
     if let Some(known) = ctx.data(|d| d.get_temp::<bool>(owned)) {
@@ -2134,6 +2379,14 @@ impl AddUrl {
         self.error = Some(why);
     }
 
+    /// The address in the box: a torrent's bare info hash (#2738) is its magnet link.
+    fn typed(&self) -> Result<Url, url::ParseError> {
+        match crate::infohash::typed(&self.address) {
+            Some(magnet) => Url::parse(&magnet),
+            None => crate::model::parse_address(&self.address),
+        }
+    }
+
     /// Opens like IDM's: pre-filled with the clipboard's text when it is an http(s) URL (or a
     /// magnet link: OK then opens Add torrent). The clipboard is read off the window's thread,
     /// and the address put in the box on the frame it comes ([`AddUrl::fill_from_clipboard`]).
@@ -2164,6 +2417,13 @@ impl AddUrl {
             }
             _ => clip,
         };
+        // A torrent's info hash (#2738), shown as the magnet link it is taken for.
+        if let Some(magnet) =
+            crate::infohash::named(clip).or_else(|| crate::infohash::bare_hex(clip))
+        {
+            self.address = magnet;
+            return;
+        }
         if let Ok(u) = Url::parse(clip)
             && (mdm_engine::supported(&u) || u.scheme() == "magnet")
         {
@@ -2212,9 +2472,11 @@ impl AddUrl {
         if let Some(clip) = self.clip.take() {
             self.fill_from_clipboard(&clip);
             // A phone: a link copied goes straight on to its sheet (Download File Info), where
-            // the address can still be changed or pasted.
+            // the address can still be changed or pasted. Not a bare hash: it may be a Git
+            // commit's id (#2738), so it waits in the box for the keyboard's Go.
             if phone
-                && let Ok(url) = crate::model::parse_address(&self.address)
+                && crate::infohash::bare_hex(&clip).is_none()
+                && let Ok(url) = self.typed()
                 && crate::edition::refused(url.as_str()).is_none()
                 && (mdm_engine::supported(&url) || url.scheme() == "magnet")
             {
@@ -2404,7 +2666,7 @@ impl AddUrl {
                 }
                 // While the page is read, OK waits: pressed again, it would read it twice.
                 if !self.reading && (ok || (enter && !list_was_open)) {
-                    match crate::model::parse_address(&self.address) {
+                    match self.typed() {
                         // A site this edition doesn't download from (edition.rs): why, here.
                         Ok(url) if crate::edition::refused(url.as_str()).is_some() => {
                             self.error = crate::edition::refused(url.as_str());
@@ -2425,7 +2687,7 @@ impl AddUrl {
 
     /// The address typed or pasted, as OK hands it on: Done with it, or why not (`error`).
     fn go_on(&mut self) -> Outcome<NewUrl> {
-        match crate::model::parse_address(&self.address) {
+        match self.typed() {
             // A site this edition doesn't download from (edition.rs): why, here.
             Ok(url) if crate::edition::refused(url.as_str()).is_some() => {
                 self.error = crate::edition::refused(url.as_str());
@@ -2498,7 +2760,7 @@ impl AddUrl {
                 }
                 // A link pasted goes on at once, as a copied one does when the sheet opens.
                 if edited.pasted
-                    && let Ok(url) = crate::model::parse_address(&self.address)
+                    && let Ok(url) = self.typed()
                     && crate::edition::refused(url.as_str()).is_none()
                     && (mdm_engine::supported(&url) || url.scheme() == "magnet")
                 {
@@ -2611,7 +2873,7 @@ impl AddUrl {
                     ui.ctx().data_mut(|d| d.insert_temp(typed_key, now));
                 }
                 if let Some(at_t) = ui.ctx().data(|d| d.get_temp::<f64>(typed_key)) {
-                    let whole = crate::model::parse_address(&self.address).is_ok_and(|u| {
+                    let whole = self.typed().is_ok_and(|u| {
                         u.scheme() == "magnet"
                             || u.host_str().is_some_and(|h| {
                                 h.contains('.')
@@ -2751,9 +3013,12 @@ struct AddUrlLayout {
 
 impl AddUrlLayout {
     fn for_window() -> Self {
+        let client = [560.0, 115.0];
+        // The rects are made before the window enters its own surface, so they are mirrored here.
+        let _surface = winui::Surface::enter(0.0, client[0]);
         let o = Pos2::ZERO;
         AddUrlLayout {
-            client: [560.0, 115.0],
+            client,
             address_label: egui::pos2(12.0, 25.0),
             address: r(o, 68.0, 11.0, 396.0, 21.0),
             group: Some(r(o, 11.0, 45.0, 453.0, 40.0)),
@@ -2992,6 +3257,9 @@ pub struct FileInfo {
     /// The download already running while the dialog shows (Options → Downloads → "Start
     /// downloading immediately while displaying Download File Info dialog").
     pub early: Option<u64>,
+    /// Save As when that download started: left so, Start asks for no other place, even when the
+    /// engine numbered the file (its name was taken by then).
+    pub early_dest: Option<PathBuf>,
     /// The folders downloads were saved to before, newest first (the Save As drop list).
     pub folders: Vec<String>,
     folders_open: bool,
@@ -3257,6 +3525,7 @@ impl FileInfo {
             typed: false,
             replacing: ReplaceGate::default(),
             early: None,
+            early_dest: None,
             folders: Vec::new(),
             folders_open: false,
             new_category: false,
@@ -3435,7 +3704,7 @@ impl FileInfo {
     /// `replace` (the dialog asked "Replace?" about that file and was answered Yes) the download
     /// replaces it as it completes, never before. Otherwise a name taken by the time the
     /// download starts is numbered then (`Item::number_at_start`), so nothing is overwritten.
-    fn set_saved(&mut self, path: &Path, replace: bool) {
+    pub(crate) fn set_saved(&mut self, path: &Path, replace: bool) {
         self.save_as = display_path(path);
         self.edited = true;
         // A look at the disk still under way for the name shown before would number this one
@@ -4006,7 +4275,7 @@ impl FileInfo {
                     // i18n: Download File Info: label before the file's name (its folder is in Save to, above)
                     lay.name_label.draw(&p, o, crate::i18n::t("File name"));
                     let name_rc = lay.name.translate(v);
-                    let name_box = winui::edit(ui, name_rc, &mut self.split.name, true, false);
+                    let name_box = winui::name_edit(ui, name_rc, &mut self.split.name, true);
                     let name_box = name_box.on_hover_text(whole.as_str());
                     // Opened, the keys are in File name (the name is what one changes here).
                     if !self.focused {
@@ -4582,7 +4851,7 @@ impl FileInfo {
                 let probing = shown_info.is_none();
                 let name_g = kit::layout(
                     ui,
-                    &crate::i18n::isolate(&name),
+                    &crate::i18n::file_name(&name),
                     Type::BodyLarge.font(),
                     t.on_surface,
                     text_w,
@@ -6018,13 +6287,13 @@ impl GroupDone {
                     );
                     for (k, f) in self.failed.iter().take(FAILED_SHOWN).enumerate() {
                         let line = if f.error.is_empty() {
-                            crate::i18n::isolate(&f.name)
+                            crate::i18n::file_name(&f.name)
                         } else {
                             crate::i18n::fmt(
                                 // i18n: one failed download in the summary of a group of downloads: {name} its file name, {error} why it failed
                                 crate::i18n::t("{name}: {error}"),
                                 &[
-                                    ("name", &crate::i18n::isolate(&f.name)),
+                                    ("name", &crate::i18n::file_name(&f.name)),
                                     ("error", &f.error),
                                 ],
                             )
@@ -6373,7 +6642,8 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
         winui::LIGHT_BG(),
         |ui, o| {
             let p = ui.painter().clone();
-            let lines = winui::paragraph(
+            let lines = winui::readable_paragraph_live(
+                ui,
                 &p,
                 o.x + 16.0,
                 o.y + 24.0,
@@ -6381,6 +6651,7 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
                 winui::LIGHT_TEXT(),
                 o.x + width - 16.0,
                 13.0,
+                ("notice-text", id),
             );
             grow_to(ui.ctx(), id, lines, 1);
             let ok = winui::button_light(
@@ -6391,8 +6662,7 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
                 false,
             )
             .clicked();
-            let keys =
-                ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
+            let keys = ui.input(|i| i.key_pressed(egui::Key::Enter)) || winui::escape_pressed(ui);
             if ok || keys {
                 Outcome::Closed
             } else {
@@ -6619,8 +6889,8 @@ impl LimitNotice {
                     false,
                 )
                 .clicked();
-                let keys = ui
-                    .input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
+                let keys =
+                    ui.input(|i| i.key_pressed(egui::Key::Enter)) || winui::escape_pressed(ui);
                 if ok || keys {
                     Outcome::Closed
                 } else {
@@ -7106,7 +7376,7 @@ it from Mister Download Manager list of downloads?",
                             "Are you sure you want to delete \"{name}\" from Mister Download Manager list of downloads?",
                         ),
                         // A file name keeps its own direction (an Arabic one reads right to left).
-                        &[("name", &crate::i18n::isolate(&name))],
+                        &[("name", &crate::i18n::file_name(&name))],
                     )
                 } else {
                     // Two or more (one download has its own sentences above); the singular form
@@ -8009,6 +8279,15 @@ pub fn told() -> Vec<(&'static str, String)> {
     std::mem::take(&mut *TOLD.lock().unwrap())
 }
 
+/// What [`tell`] was given that has `part` in its text, taken out in one step. The tests of one
+/// program share the list: each takes only its own messages, and the others' stay.
+#[cfg(test)]
+pub fn told_with(part: &str) -> Vec<(&'static str, String)> {
+    let mut told = TOLD.lock().unwrap();
+    told.extract_if(.., |(_, text)| text.contains(part))
+        .collect()
+}
+
 /// Open a downloaded file with its program, or say why not (moved or deleted since, no
 /// program for it): on a thread of its own, as the file may be on a drive slow to answer
 /// (#743). Returns at once.
@@ -8088,7 +8367,7 @@ fn opens_as(path: &Path) -> PathBuf {
 /// Why a download's file isn't where MDM saved it, when it was dragged out of Download complete
 /// (#869) or the list (#1210) to a place MDM couldn't learn.
 fn moved_away_text(path: &Path) -> String {
-    let name = crate::i18n::isolate(&path.file_name().unwrap_or_default().to_string_lossy());
+    let name = crate::i18n::file_name(&path.file_name().unwrap_or_default().to_string_lossy());
     crate::i18n::fmt(
         crate::i18n::t(
             "{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.",
@@ -8099,7 +8378,7 @@ fn moved_away_text(path: &Path) -> String {
 
 /// That a download's file isn't where MDM saved it any more.
 pub fn gone_text(path: &Path) -> String {
-    let name = crate::i18n::isolate(&path.file_name().unwrap_or_default().to_string_lossy());
+    let name = crate::i18n::file_name(&path.file_name().unwrap_or_default().to_string_lossy());
     crate::i18n::fmt(
         crate::i18n::t(
             "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.",
@@ -8120,7 +8399,7 @@ fn hand_over(
     moved_away: bool,
     hand: impl FnOnce(&Path) -> Result<(), String>,
 ) -> bool {
-    let name = crate::i18n::isolate(&path.file_name().unwrap_or_default().to_string_lossy());
+    let name = crate::i18n::file_name(&path.file_name().unwrap_or_default().to_string_lossy());
     let failed = if !path.exists() && moved_away {
         moved_away_text(path)
     } else if !path.exists() {
@@ -8256,7 +8535,7 @@ pub fn preview_stream(part: &Path, file: &Path, link: bool) {
 pub fn cannot_preview_video(file: &str, why: &mdm_tools::video::NoPreview) {
     use mdm_tools::streams::Helper;
     use mdm_tools::video::NoPreview;
-    let name = crate::i18n::isolate(file);
+    let name = crate::i18n::file_name(file);
     let reason = match why {
         NoPreview::NotYet => crate::i18n::fmt(
             crate::i18n::t("{file} isn't there: nothing of it is on the disk yet."),
@@ -8313,7 +8592,7 @@ fn preview_part(part: PathBuf, file: &Path, link: bool) {
         .unwrap_or_default();
     let file = file.to_owned();
     crate::launch::spawn("preview", move || {
-        let name = crate::i18n::isolate(&part.file_name().unwrap_or_default().to_string_lossy());
+        let name = crate::i18n::file_name(&part.file_name().unwrap_or_default().to_string_lossy());
         let failed = if !part.exists() {
             crate::i18n::fmt(
                 // i18n: Preview of a download with no data on the disk yet (or already finished)
@@ -8503,7 +8782,7 @@ impl Duplicate {
                 let name = if self.file {
                     crate::i18n::ltr(&self.name)
                 } else {
-                    crate::i18n::isolate(&self.name)
+                    crate::i18n::file_name(&self.name)
                 };
                 let (rect, cut) =
                     winui::text_fit(&p, o.x + 11.0, o.y + 39.0, &name, ink, o.x + 449.0);
@@ -8760,6 +9039,188 @@ impl QueuePick {
         } else {
             Outcome::Open
         }
+    }
+}
+
+/// What the user chose in a repair prompt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RepairDecision {
+    Safe,
+    /// With the checksum the finished file must match.
+    Unsafe(mdm_engine::verify::Hash),
+}
+
+/// Ask how to repair an unfinished download that stopped as changed on a validator-less
+/// server. Safe re-downloads every byte. Unsafe downloads only the damage it finds at the places
+/// it compares, so it can be chosen only with the file's checksum, which proves the result.
+pub struct RepairChoice {
+    pub id: u64,
+    file: String,
+    saved: u64,
+    missing: u64,
+    /// The checksum as typed or pasted.
+    checksum: String,
+}
+
+impl RepairChoice {
+    /// `known`: the checksum the download already has.
+    pub fn new(
+        id: u64,
+        file: String,
+        offer: mdm_engine::RepairOffer,
+        known: Option<&mdm_engine::verify::Hash>,
+    ) -> Self {
+        RepairChoice {
+            id,
+            file,
+            saved: offer.saved,
+            missing: offer.missing,
+            // The server's own announcement only warns: it proves nothing here.
+            checksum: known
+                .filter(|h| h.binding())
+                .map(mdm_engine::verify::Hash::display)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The repair of the damaged parts, once there is a checksum to prove it with.
+    fn damaged_only(&self) -> Option<RepairDecision> {
+        mdm_engine::verify::Hash::parse(&self.checksum).map(RepairDecision::Unsafe)
+    }
+
+    /// What Enter chooses: the damaged parts with a checksum, the whole file while the box is
+    /// empty, and nothing on text that isn't a checksum (a slip there must not throw away what
+    /// was downloaded).
+    fn on_enter(&self) -> Option<RepairDecision> {
+        if self.checksum.trim().is_empty() {
+            Some(RepairDecision::Safe)
+        } else {
+            self.damaged_only()
+        }
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<RepairDecision> {
+        if crate::app::phone::active(ctx) {
+            return Outcome::Closed;
+        }
+        let key = format!("repair-download-{}", self.id);
+        let extra = grow_extra(ctx, &key);
+        let title = crate::i18n::t("Repair download");
+        let file = crate::i18n::isolate(&self.file);
+        let saved = model::size(self.saved);
+        let missing = model::size(self.missing);
+        let total = model::size(self.saved + self.missing);
+        let text = format!(
+            "{}\n\n{}\n\n{}",
+            crate::i18n::fmt(crate::i18n::t("Repair {file}?"), &[("file", &file)]),
+            crate::i18n::fmt(
+                crate::i18n::t(
+                    "What is on the disk ({saved}) doesn't match what the server sends now. MDM can download the whole file again ({total}), so that nothing damaged stays in it."
+                ),
+                &[("saved", &saved), ("total", &total)],
+            ),
+            crate::i18n::fmt(
+                crate::i18n::t(
+                    "With the file's checksum from its site, MDM can download only the damaged parts and the {missing} still missing. The checksum then proves that the file is whole."
+                ),
+                &[("missing", &missing)],
+            ),
+        );
+        question(
+            ctx,
+            &key,
+            title,
+            [580.0, 250.0 + extra],
+            false,
+            winui::BG(),
+            |ui, o| {
+                let p = ui.painter().clone();
+                let lines = winui::paragraph(
+                    &p,
+                    o.x + 16.0,
+                    o.y + 20.0,
+                    &text,
+                    winui::TEXT(),
+                    o.x + 564.0,
+                    16.0,
+                );
+                grow_to(ui.ctx(), &key, lines, 7);
+                let y = (20.0 + lines as f32 * 16.0 + 8.0).max(140.0);
+                winui::text(
+                    &p,
+                    o.x + 16.0,
+                    o.y + y + 10.0,
+                    crate::i18n::t("Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):"),
+                    winui::TEXT(),
+                );
+                winui::edit(
+                    ui,
+                    r(o, 16.0, y + 20.0, 548.0, 23.0),
+                    &mut self.checksum,
+                    true,
+                    false,
+                );
+                let by = y + 60.0;
+                let part = self.damaged_only();
+                let enter = self.on_enter();
+                let labels = [
+                    (crate::i18n::mark("Download the whole file again"), 190.0),
+                    (crate::i18n::mark("Download only the damaged parts"), 210.0),
+                    (crate::i18n::mark("Cancel"), 90.0),
+                ];
+                let at = winui::buttons_to_right(&p, 564.0, 8.0, &labels, 240.0);
+                let whole = winui::button(
+                    ui,
+                    r(o, at[0].0, by, at[0].1, 23.0),
+                    labels[0].0,
+                    if enter == Some(RepairDecision::Safe) {
+                        ButtonKind::Default
+                    } else {
+                        ButtonKind::Normal
+                    },
+                    false,
+                    None,
+                )
+                .clicked();
+                let parts = winui::why_disabled(
+                    winui::button(
+                        ui,
+                        r(o, at[1].0, by, at[1].1, 23.0),
+                        labels[1].0,
+                        if part.is_some() {
+                            ButtonKind::Default
+                        } else {
+                            ButtonKind::Disabled
+                        },
+                        false,
+                        None,
+                    ),
+                    part.is_none(),
+                    "Paste the checksum the download's page gives",
+                )
+                .clicked();
+                let cancel = winui::button(
+                    ui,
+                    r(o, at[2].0, by, at[2].1, 23.0),
+                    labels[2].0,
+                    ButtonKind::Normal,
+                    false,
+                    None,
+                )
+                .clicked();
+                if cancel || winui::escape_pressed(ui) {
+                    Outcome::Closed
+                } else if let (true, Some(part)) = (parts, part) {
+                    Outcome::Done(part)
+                } else if whole {
+                    Outcome::Done(RepairDecision::Safe)
+                } else if let (true, Some(choice)) = (winui::enter_pressed(ui), enter) {
+                    Outcome::Done(choice)
+                } else {
+                    Outcome::Open
+                }
+            },
+        )
     }
 }
 
@@ -9020,15 +9481,15 @@ impl Choice {
                     &self.heading,
                     right - (o.x + 20.0),
                 );
-                for line in &heads {
-                    winui::text_font(
-                        &p,
-                        winui::tahoma_title(),
-                        o.x + 20.0,
-                        o.y + y,
-                        line,
-                        winui::TEXT(),
-                    );
+                let pens = winui::line_pens(
+                    &p,
+                    &winui::tahoma_title(),
+                    &self.heading,
+                    &heads,
+                    o.x + 20.0,
+                );
+                for (line, x) in heads.iter().zip(pens) {
+                    winui::text_font(&p, winui::tahoma_title(), x, o.y + y, line, winui::TEXT());
                     y += 22.0;
                 }
                 winui::readable(
@@ -9944,7 +10405,7 @@ impl ConfirmDelete {
         use crate::phonekit::{self as kit, AskOut, Row, Trailing};
         let n = self.ids.len() as u64;
         let (ink, _, _) = phone_inks();
-        let name = crate::i18n::isolate(&self.name);
+        let name = crate::i18n::file_name(&self.name);
         let lines: Vec<(&str, egui::Color32)> = if n == 1 {
             vec![(name.as_str(), ink)]
         } else {
@@ -10010,7 +10471,7 @@ impl Duplicate {
         let name = if self.file {
             crate::i18n::ltr(&self.name)
         } else {
-            crate::i18n::isolate(&self.name)
+            crate::i18n::file_name(&self.name)
         };
         use crate::app::phone::Ico;
         use crate::phonekit::Trailing;
@@ -10225,7 +10686,7 @@ impl Complete {
         let name = self
             .path
             .file_name()
-            .map(|n| crate::i18n::isolate(&n.to_string_lossy()))
+            .map(|n| crate::i18n::file_name(&n.to_string_lossy()))
             .unwrap_or_default();
         let folder = self
             .path
@@ -10297,7 +10758,7 @@ impl GroupDone {
             .failed
             .iter()
             .take(FAILED_SHOWN)
-            .map(|f| format!("{}: {}", crate::i18n::isolate(&f.name), f.error))
+            .map(|f| format!("{}: {}", crate::i18n::file_name(&f.name), f.error))
             .collect();
         let mut lines = vec![(done.as_str(), ink), (failed.as_str(), error)];
         for n in &named {
@@ -10330,6 +10791,37 @@ impl GroupDone {
 mod tests {
     use super::*;
 
+    /// Repairing only the damaged parts can be chosen only with a checksum: typed, or the one
+    /// the download has. The server's own, which only warns, doesn't count.
+    #[test]
+    fn repairing_only_the_damage_needs_a_checksum() {
+        use mdm_engine::verify::{Hash, Origin};
+        let offer = mdm_engine::RepairOffer {
+            saved: 1_000,
+            missing: 500,
+        };
+        let hash = Hash::parse("md5:d41d8cd98f00b204e9800998ecf8427e").unwrap();
+        let ask = |known| RepairChoice::new(1, "archive.part".into(), offer.clone(), known);
+        let mut choice = ask(None);
+        assert_eq!(choice.damaged_only(), None);
+        assert_eq!(choice.on_enter(), Some(RepairDecision::Safe));
+        choice.checksum = "not a checksum".into();
+        assert_eq!(choice.damaged_only(), None);
+        assert_eq!(choice.on_enter(), None, "a slip starts nothing over");
+        choice.checksum = hash.display();
+        assert_eq!(
+            choice.damaged_only(),
+            Some(RepairDecision::Unsafe(hash.clone()))
+        );
+        assert_eq!(choice.on_enter(), choice.damaged_only());
+        assert!(ask(Some(&hash)).damaged_only().is_some());
+        let servers = Hash {
+            origin: Origin::Server,
+            ..hash.clone()
+        };
+        assert_eq!(ask(Some(&servers)).damaged_only(), None);
+    }
+
     /// #3391: Open on an extracted and removed archive answers with the folder its files went
     /// to only while that is a folder on the disk; else with the archive's own path, which is
     /// then told missing.
@@ -10350,6 +10842,36 @@ mod tests {
         // The archive back at its place (downloaded again): itself, not the folder.
         std::fs::write(&archive, b"an archive").unwrap();
         assert_eq!(opens_as(&archive), archive, "the archive is there");
+    }
+
+    #[test]
+    fn screen_reader_gets_the_complete_notice() {
+        let ctx = egui::Context::default();
+        let mut defs = egui::FontDefinitions::default();
+        winui::install_fonts(&mut defs, None);
+        ctx.set_fonts(defs);
+        ctx.enable_accesskit();
+        let text = "Could not open the file.\nThe operation was cancelled.";
+        let frame = || {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = message(ui.ctx(), "notice", "Open", text);
+            });
+            out.textures_delta.clear();
+            out
+        };
+        // The embedded window's first pass measures it before it becomes visible.
+        let _ = frame();
+        let tree = frame()
+            .platform_output
+            .accesskit_update
+            .expect("AccessKit is on");
+        let notice = tree
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|node| node.label() == Some(text) || node.value() == Some(text))
+            .unwrap_or_else(|| panic!("missing message in {:?}", tree.nodes));
+        assert_eq!(notice.live(), Some(egui::accesskit::Live::Polite));
     }
 
     /// Download complete's time line (#2433): none for a download whose time isn't known, the
@@ -11572,7 +12094,7 @@ mod tests {
     /// A dialog that opened over the browser stays on its own for as long as it is open, even
     /// once it is the window in front (its frame applied again at a new size); the next opening
     /// asks again.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_dialog_is_owned_or_not_once_per_opening() {
         let ctx = egui::Context::default();
@@ -11588,6 +12110,152 @@ mod tests {
         forget_window(&ctx, ViewportId::from_hash_of("owned-test"), key);
         assert!(owned_by_main(&ctx, key, || true), "opened from MDM: owned");
         assert!(owned_by_main(&ctx, key, || panic!("asked again")));
+    }
+
+    fn mac_window(number: isize, title: &str, visible: bool) -> MacWindow {
+        MacWindow {
+            number,
+            title: title.to_owned(),
+            visible,
+        }
+    }
+
+    /// After a press in the main window the order is asked for again until it has settled:
+    /// macOS may bring the window over its dialogs only after that frame. Then once a second.
+    #[test]
+    fn the_windows_order_is_asked_for_until_it_settles() {
+        let at = |ms| std::time::Duration::from_millis(ms);
+        let start = std::time::Instant::now();
+        let owned = super::OwnedDialogs(vec![(ViewportId::from_hash_of("about"), 7)]);
+        let mut w = super::OrderWatch::default();
+        assert!(w.frame(1, &owned, None, start).0, "a dialog opened");
+        let click = start + at(5000);
+        assert_eq!(w.frame(1, &owned, Some(40), click), (true, Some(at(100))));
+        let skipped = w.frame(1, &owned, None, click + at(16));
+        assert_eq!(skipped, (false, Some(at(84))));
+        for ms in [100, 200, 300, 400, 500] {
+            let frame = w.frame(1, &owned, None, click + at(ms));
+            assert_eq!(frame, (true, Some(at(100))), "{ms} ms after the press");
+        }
+        // A frame of its own soon after (macOS's title bar clicked, the pointer still): one more
+        // look when the second is over, and no frame asked for after that one.
+        let skipped = w.frame(1, &owned, None, click + at(700));
+        assert_eq!(skipped, (false, Some(at(800))));
+        assert_eq!(w.frame(1, &owned, None, click + at(1500)), (true, None));
+        assert!(
+            w.frame(2, &owned, None, click + at(1600)).0,
+            "another key window"
+        );
+        assert!(
+            w.frame(2, &super::OwnedDialogs::default(), None, click + at(1610))
+                .0
+        );
+        // Minimized by a click on its button: the same pass's press, read at every tick.
+        let gone = click + at(9000);
+        assert!(w.frame(2, &owned, Some(90), gone).0);
+        assert!(w.frame(2, &owned, Some(90), gone + at(500)).0);
+        let skipped = w.frame(2, &owned, Some(90), gone + at(600));
+        assert_eq!(skipped, (false, Some(at(900))));
+        assert_eq!(w.frame(2, &owned, Some(90), gone + at(1500)), (true, None));
+    }
+
+    /// macOS, the main window clicked while its dialogs are open: those behind it go above it,
+    /// in their own order; a window that stands on its own (a progress window, a dialog opened
+    /// over the browser) stays where it is, and nothing is done once they are all above.
+    #[test]
+    fn the_main_windows_dialogs_go_above_it() {
+        let main = || mac_window(1, crate::MAIN_TITLE, true);
+        let w = |n, t| mac_window(n, t, true);
+        let owned = [2, 3, 4];
+        let order = [
+            main(),
+            w(9, "50% file.zip"),
+            w(3, "About"),
+            w(8, "Find"),
+            w(2, "Options"),
+        ];
+        assert_eq!(behind_main(&order, &owned), [2, 4]);
+        let order = [w(4, "Find"), main(), w(2, "Options")];
+        assert_eq!(behind_main(&order, &owned), [2]);
+        let order = [w(2, "Options"), w(3, "About"), main(), w(9, "50% file.zip")];
+        assert!(behind_main(&order, &owned).is_empty());
+        // The main window hidden, minimized or on another Space: nothing to be above.
+        assert!(behind_main(&[w(3, "About"), w(2, "Options")], &owned).is_empty());
+    }
+
+    /// A dialog's window is known by its number: its title changing while it is open changes
+    /// nothing, and of two windows with one title only the dialog's own is moved.
+    #[test]
+    fn a_dialogs_window_is_known_by_its_number_not_its_title() {
+        let vid = ViewportId::from_hash_of("renamed");
+        // A window on its own with the same title is on the screen already; another dialog's
+        // window, hidden too, is taken.
+        let mut all = vec![
+            mac_window(1, crate::MAIN_TITLE, true),
+            mac_window(5, "Find", true),
+            mac_window(6, "Find", false),
+            mac_window(7, "Find", false),
+        ];
+        let mut owned = OwnedDialogs(vec![(ViewportId::from_hash_of("other"), 6)]);
+        assert!(!owned.add(vid, |_| None), "no window yet: asked again");
+        assert!(owned.add(vid, |taken| opening_window(&all, "Find", taken)));
+        assert_eq!(owned.numbers(), [6, 7]);
+        // Its title changes while it is open.
+        all[3] = mac_window(7, "Find: 3 found", true);
+        all[2].visible = true;
+        assert!(!owned.add(vid, |_| panic!("asked again")));
+        assert_eq!(behind_main(&all, &owned.numbers()), [2, 3]);
+        assert!(works_in_main(all[3].clone(), &owned));
+        assert!(
+            !works_in_main(all[1].clone(), &owned),
+            "the same title, on its own"
+        );
+    }
+
+    #[test]
+    fn a_dialog_is_the_main_windows_when_opened_from_it() {
+        let owned = OwnedDialogs(vec![(ViewportId::from_hash_of("options"), 2)]);
+        assert!(works_in_main(
+            mac_window(1, crate::MAIN_TITLE, true),
+            &owned
+        ));
+        assert!(works_in_main(mac_window(2, "Options", true), &owned));
+        assert!(!works_in_main(mac_window(9, "50% file.zip", true), &owned));
+    }
+
+    /// macOS, `/show about` with another program in front: the main window comes forward with
+    /// About, so About is its dialog. One that comes up over the other program by itself isn't,
+    /// in a later pass or (a notice) in the same one.
+    #[test]
+    fn a_dialog_asked_for_with_the_main_window_is_its_dialog() {
+        let ctx = egui::Context::default();
+        let none = OwnedDialogs::default();
+        let pass = |forward: bool, kind: Kind| {
+            let mut answer = None;
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                if forward {
+                    main_comes_forward(ui.ctx());
+                }
+                // No window of MDM's is in front: the other program is still active.
+                answer = Some(of_main(None, &none, opens_with_main(ui.ctx(), kind)));
+            })
+            .textures_delta
+            .clear();
+            answer.unwrap()
+        };
+        let notice = Kind::Notice {
+            on_top: true,
+            stacked: false,
+        };
+        assert!(!pass(false, Kind::Plain), "nothing brought it forward");
+        assert!(pass(true, Kind::Plain));
+        assert!(!pass(false, Kind::Plain), "a later pass, by itself");
+        assert!(pass(true, Kind::Question));
+        assert!(!pass(true, notice));
+        // Over a window of MDM's that stands on its own, the same.
+        let progress = || Some(mac_window(9, "50% file.zip", true));
+        assert!(of_main(progress(), &none, true));
+        assert!(!of_main(progress(), &none, false));
     }
 
     /// #440: Download File Info behind the Create folder question ended without a closing pass,
@@ -11881,6 +12549,44 @@ mod tests {
         }
     }
 
+    /// Set in the program [`add_url_is_mirrored_whole_in_right_to_left_languages`] starts.
+    const ADD_URL_CHILD: &str = "MDM_TEST_ADD_URL_MIRRORED";
+
+    /// In a right-to-left language OK and Cancel covered "Address" and the "Use authorization"
+    /// box: each box and button starts as far from the window's start edge as in English. In a
+    /// program of its own: the interface language is the whole program's, and other tests read
+    /// English.
+    #[test]
+    fn add_url_is_mirrored_whole_in_right_to_left_languages() {
+        if std::env::var_os(ADD_URL_CHILD).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "dialogs::tests::add_url_is_mirrored_whole_in_right_to_left_languages",
+                    "--exact",
+                ])
+                .env(ADD_URL_CHILD, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+            assert!(said.contains("1 passed"), "{said}");
+            return;
+        }
+        // How far each box and button starts from the window's start edge, and its width.
+        let places = |code: &str| {
+            crate::i18n::set_lang(Some(code));
+            let at = AddUrlLayout::for_window();
+            let group = at.group.unwrap();
+            [at.address, group, at.login, at.password, at.ok, at.cancel].map(|b| {
+                let end = at.client[0] - b.right();
+                (if crate::i18n::rtl() { end } else { b.left() }, b.width())
+            })
+        };
+        let english = places("en");
+        for code in ["ar", "fa", "he", "ug", "ur"] {
+            assert_eq!(places(code), english, "{code}");
+        }
+    }
+
     /// #661: Add URL asks for the clipboard as it opens and draws its frames without waiting for
     /// the answer, even from a clipboard owner that never answers; the link fills the box on the
     /// frame it comes, the caret after it as when it opens with it, and never a box typed in.
@@ -11950,6 +12656,34 @@ mod tests {
         assert_eq!(typed.address, "https://typed.example/b.zip", "typed: kept");
     }
 
+    /// #2738: a bare info hash typed in Add URL goes on as its magnet link; an address stays
+    /// what it was.
+    #[test]
+    fn add_url_takes_a_torrents_bare_hash() {
+        let go = |address: &str| {
+            let mut d = AddUrl {
+                address: address.into(),
+                ..AddUrl::default()
+            };
+            match d.go_on() {
+                Outcome::Done(new) => Some(new.url.to_string()),
+                _ => {
+                    assert!(d.error.is_some(), "{address}: says why");
+                    None
+                }
+            }
+        };
+        let hash = "632872194091bedd387f2b2bb49aa76c1e591af4";
+        let magnet = Some(format!("magnet:?xt=urn:btih:{hash}"));
+        assert_eq!(go(hash), magnet);
+        assert_eq!(go("MMUHEGKASG7N2OD7FMV3JGVHNQPFSGXU"), magnet);
+        assert_eq!(go(&hash[1..]), None);
+        assert_eq!(
+            go("www.example.com/a.zip").as_deref(),
+            Some("https://www.example.com/a.zip")
+        );
+    }
+
     #[test]
     fn add_url_takes_only_an_address_it_downloads_from_the_clipboard() {
         let fill = |clip: &str| {
@@ -11966,6 +12700,12 @@ mod tests {
         );
         assert_eq!(fill("magnet:?xt=urn:btih:ab"), "magnet:?xt=urn:btih:ab");
         assert_eq!(fill("some words"), "");
+        // #2738: a torrent's info hash is its magnet link; not 32 letters that may be a key.
+        let hash = "632872194091bedd387f2b2bb49aa76c1e591af4";
+        let magnet = format!("magnet:?xt=urn:btih:{hash}");
+        assert_eq!(fill(hash), magnet);
+        assert_eq!(fill(&format!("Info hash: {hash}")), magnet);
+        assert_eq!(fill("MMUHEGKASG7N2OD7FMV3JGVHNQPFSGXU"), "");
         assert_eq!(fill("mailto:a@b.example"), "");
         // #1782: a wrapped link is shown as the address inside it; one with nothing MDM
         // downloads inside is not taken.

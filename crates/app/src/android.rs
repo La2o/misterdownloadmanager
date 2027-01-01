@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 pub mod handed;
+pub mod media;
 pub mod notices;
 // The full edition's own updater: not in the Google Play edition (build.rs, edition.rs).
 #[cfg(self_update)]
@@ -371,7 +372,8 @@ pub trait Host: Send + Sync + 'static {
     /// A question to the activity that answers (`Platform.call`): `notifyState` (`on`, `ask`:
     /// never asked yet, or `off`), `notifyAsk` (Android's question, once), `online` (`1` or
     /// `0`), `metered` (`1,mobile`, `0,wifi`: the active network metered or not, and its kind;
-    /// empty without one), `shareText` (Android's share sheet with `arg`).
+    /// empty without one), `shareText` (Android's share sheet with `arg`), `mediaChanged` (the
+    /// files `arg`, one a line, looked at by Android's media library now: [`media::changed`]).
     fn query(&self, _what: &str, _arg: Option<&str>) -> Result<Option<String>, String> {
         Err("not answered here".into())
     }
@@ -686,7 +688,7 @@ pub fn pick_time(h: u8, m: u8) -> Option<(u8, u8)> {
 /// The browser's bottom bar asked for another of MDM's pages, taken by the next frame.
 static SHOW_TAB: Mutex<Option<String>> = Mutex::new(None);
 
-/// MDM's page `name` (`downloads`, `queues`, `settings`) shown when its screen comes to the front.
+/// MDM's page `name` (`downloads`, `home`, `queues`, `settings`) shown when its screen comes to the front.
 pub fn show_tab(name: &str) {
     *SHOW_TAB
         .lock()
@@ -1278,7 +1280,7 @@ fn warm_video_tool() {
             // After the first frames: the start's own reads go first.
             std::thread::sleep(std::time::Duration::from_secs(3));
             let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            while mdm_tools::android::helpers().is_none() {
+            while !mdm_tools::android::ready() {
                 if std::time::Instant::now() >= until {
                     return;
                 }
@@ -1752,15 +1754,24 @@ fn lock(app: &std::sync::Mutex<crate::app::App>) -> std::sync::MutexGuard<'_, cr
 }
 
 /// After the window's tick or the background runner's: the notifications' stops taken as the
-/// user's, and the running downloads listed for the notifications' thread when they changed.
+/// user's, the running downloads listed for the notifications' thread when they changed, and
+/// Android's media library told of finished files.
 #[cfg(target_os = "android")]
 fn after_tick(app: &mut crate::app::App) {
     static WATCHED: std::sync::Mutex<Vec<(u64, usize)>> = std::sync::Mutex::new(Vec::new());
     let running = app.running_jobs();
     let mut watched = WATCHED.lock().unwrap_or_else(|e| e.into_inner());
-    if running != *watched {
+    let moved = running != *watched;
+    if moved {
         notices::publish(app.watch_list());
         *watched = running;
+    }
+    // The gallery and the photo picker show a finished file at once (#2736).
+    static FILES: std::sync::Mutex<Option<media::Files>> = std::sync::Mutex::new(None);
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let files = files.get_or_insert_default();
+    if files.due(moved, std::time::Instant::now()) {
+        media::changed(&files.news(app.finished_files()));
     }
     // While a queue has downloads to start, the service stays between two of them.
     notices::set_busy(app.background_busy());

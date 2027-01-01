@@ -17,9 +17,9 @@
 <p align="center">
   🧩 <b>Browser extension:</b><br>
   <a href="https://addons.mozilla.org/firefox/addon/mister-download-manager/"><img src="https://img.shields.io/badge/Add%20to-Firefox-2a78d6?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Add to Firefox" height="34"></a>
-  <a href="https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"><img src="https://img.shields.io/badge/Add%20to-Chrome-2a78d6?style=flat-square&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="34"></a><br>
+  <a href="https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"><img src="https://img.shields.io/badge/Add%20to-Chrome-2a78d6?style=flat-square&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="34"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag"><img src="https://img.shields.io/badge/Add%20to-Edge-2a78d6?style=flat-square" alt="Add to Edge" height="34"></a><br>
   <sub>The Chrome Web Store version works in
-  <img src="docs/images/browsers/edge.png" width="16" height="16" alt=""> Edge,
   <img src="docs/images/browsers/brave.png" width="16" height="16" alt=""> Brave,
   <img src="docs/images/browsers/opera.png" width="16" height="16" alt=""> Opera, Vivaldi and Helium too (<a href="docs/browser-integration.md">how</a>).</sub>
 </p>
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/platforms.svg" alt="Runs on Windows 10 and 11, macOS, Linux (Ubuntu, Debian, Fedora, Mint, Arch, openSUSE), Android (the APK now, Google Play later) and Windows 7 SP1" width="807">
+  <img src="docs/images/platforms.svg" alt="Runs on Windows 10 and 11, macOS, Linux (Ubuntu, Debian, Fedora, Mint, Arch, openSUSE), Android (on Google Play, or the APK) and Windows 7 SP1" width="807">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 </p>
 
 <p align="center">
-  Windows 10 and 11 (x64, ARM64, 32-bit) · Linux (Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and more; x86-64 and ARM64) · macOS (Apple Silicon and Intel) · Android (Google Play soon) · Windows 7 SP1<br>
+  Windows 10 and 11 (x64, ARM64, 32-bit) · Linux (Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and more; x86-64 and ARM64) · macOS (Apple Silicon and Intel) · Android (on <a href="https://play.google.com/store/apps/details?id=com.misterdownloadmanager.android">Google Play</a>, or the APK) · Windows 7 SP1<br>
   87 languages · no ads, no trial, no sign-up
 </p>
 
@@ -69,7 +69,7 @@
 | --- | --- | --- | --- | --- |
 
 <p align="center">
-  <b>📱 MDM for Android: the APKs are on the download page, Google Play is coming</b><br>
+  <b>📱 MDM for Android is on <a href="https://play.google.com/store/apps/details?id=com.misterdownloadmanager.android">Google Play</a>, and the APK is on the <a href="https://github.com/anefzaoui/misterdownloadmanager/releases/latest">download page</a></b><br>
   <a href="#on-android"><img src="docs/images/android-play-shots.webp" width="920" alt="Mister Download Manager on Android: the download list, a video's quality picker, a torrent's files, resuming after a drop, queues and the scheduler, the built-in browser finding a video, and the same app on a computer"></a>
 </p>
 
@@ -120,7 +120,7 @@ one:
 | `...-setup-arm64.exe`, `...-portable-arm64.zip`, `...-arm64.zip` | The same three for **Windows on ARM** (Snapdragon and other ARM PCs). |
 | `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | The same three for **32-bit Windows 10**. |
 | `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | For **Windows 7 SP1**, from version 0.6.0. Tried on Windows 7 virtual machines, not yet on a real Windows 7 PC: OpenGL or a software renderer, a yt-dlp built for Windows 7. See [Windows 7](docs/windows-7.md). |
-| `...-extension-chromium.zip` | You want to add the browser extension by hand (Chrome, Edge, Brave, Opera, Vivaldi). From the stores is easier: [Add to Chrome](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp), [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/). |
+| `...-extension-chromium.zip` | You want to add the browser extension by hand (Chrome, Edge, Brave, Opera, Vivaldi). From the stores is easier: [Add to Chrome](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp), [Add to Edge](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag), [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/). |
 
 The ARM64 and 32-bit files come with every release from 0.6.0; **Check for updates** keeps each
 copy on its own processor's files. Every Windows installer and zip brings MDM's own ffmpeg for its
@@ -208,8 +208,9 @@ its own web browser, with tabs, private tabs and an ad and tracker blocker that 
 with (Brave's adblock-rust over EasyList and EasyPrivacy, a shield per site to turn it off),
 whose downloads and videos go straight to MDM ([docs/android-browser.md](docs/android-browser.md)).
 From version 0.6.0 the download page has its APK, `...-android-universal.apk`, one file for any
-phone or tablet (Android 8.0 or later). It's coming soon to Google
-Play too. [MDM on Android](docs/android.md) says what is in it; to build it yourself, see
+phone or tablet (Android 8.0 or later). It's on
+[Google Play](https://play.google.com/store/apps/details?id=com.misterdownloadmanager.android) too (that
+version doesn't download from YouTube). [MDM on Android](docs/android.md) says what is in it; to build it yourself, see
 [android/README.md](android/README.md).
 
 ## In your language
@@ -352,7 +353,8 @@ right-to-left window.
 - **Mirrors**: give a download other addresses of the same file and parts come from all of them,
   each checked to be the same file ([how](docs/connections-and-speed.md#mirrors)).
 - **Site rules**: a User-Agent, headers, a number of connections, "connect the way a browser
-  does" and a proxy for every download from a site (`*.example.com`)
+  does", a proxy and a choice about unprotected (http) addresses for every download from a site
+  (`*.example.com`)
   ([how](docs/connections-and-speed.md#site-rules)).
 - **Leaves you some speed**: limit one download or all of them, and see what the limit does. Speeds
   can show in Kbit/s, Mbit/s and Gbit/s if you like ([how](docs/options-regional.md#speed-in-bits)).
@@ -363,19 +365,20 @@ right-to-left window.
 
 - **Downloads videos** from web pages: pick the quality, the sound language, the subtitles (or
   only the subtitles, or only the thumbnail, in one click, from the window or the browser's
-  button), a part of the video, MP4 or MKV; playlists named from a template (a video opened from a playlist asks: this
+  button), or the subtitles of a whole playlist at once (of a list of addresses too, on the command line); a part of the video, MP4 or MKV; playlists named from a template (a video opened from a playlist asks: this
   video or the whole playlist); a thumbnail as the cover
   ([how](docs/video.md)). Videos that need you signed in use your browser's cookies or a
   `cookies.txt`, which never leave your computer. **Image galleries** come with gallery-dl.
 - **Stops and keeps a live stream**, and **plays a video or song while it downloads**: right-click
   it → **Preview**, HLS and DASH streams too ([how](docs/download-list.md#opening-a-download)).
-- **Torrents and magnet links**: pick files by name, `*.srt` or a regular expression, or several
-  with Space; set priorities; rename files inside the torrent; encrypted connections, web seeds,
-  your own trackers, a watched folder, RSS ([how](docs/torrents.md)). Leave magnet links to another
-  torrent program if you like. Other peers are let in through Windows Firewall, with one question
-  on first use. They share only once you say yes, with limits for each torrent, and stop once
-  enough other seeds have them ([safety](docs/torrent-security.md)).
-- **Debrid accounts** (Real-Debrid, AllDebrid, Premiumize, TorBox, Mega-Debrid; experimental)
+- **Torrents and magnet links**, or only a torrent's info hash: pick files by name, `*.srt` or a regular expression, or several
+  with Space; names never downloaded (`*.lnk`, `*.exe`); set priorities; rename files inside the
+  torrent; encrypted connections, web seeds, your own trackers, a watched folder for `.torrent` files (MDM asks for each, or adds them without asking), RSS
+  ([how](docs/torrents.md)). Leave magnet links to another torrent program if you like. Other
+  peers are let in through Windows Firewall, with one question on first use. They share only
+  once you say yes, with limits for each torrent, and stop once enough other seeds have them
+  ([safety](docs/torrent-security.md)).
+- **Debrid accounts** (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, Mega-Debrid; experimental)
   download file-host links through your own account ([how](docs/debrid.md)).
 
 **Many links, the way you work**
@@ -393,9 +396,13 @@ right-to-left window.
 - **Categories** by file type, each with its own folder (or **one folder for every download**), and
   a category can take files from some sites only ([how](docs/options-save-to.md#category-sites)).
 - **A list laid out your way**: columns you choose (**Save To**, **Download duration**, **Average
-  speed**, or **No.** to number the downloads), a preview pane, drag finished files out,
-  greyed-out downloads whose file is gone ([how](docs/download-list.md)). Deleted files go to the
+  speed**, **No.** to number the downloads, or a torrent's **Seeds**), a preview pane, **Quick Look with
+  Space on a Mac**, drag finished files out, greyed-out downloads whose file is gone ([how](docs/download-list.md)). **The toolbar too**:
+  the buttons you use, in your order, large or small, with or without text
+  ([how](docs/getting-started.md#toolbar)). Deleted files go to the
   **Recycle Bin** (the Trash on macOS and Linux), or for good if you ask.
+- **Copies links back out**: right-click a download → **Copy address**, one link per line when
+  several are selected.
 - **Mini mode**: a small window of the running downloads that stays on top
   ([how](docs/getting-started.md#mini-mode)).
 - **Several download windows** open over each other, a step apart, with every title bar in sight, or
@@ -433,7 +440,8 @@ right-to-left window.
   a long list of 10,000 downloads still scrolls smoothly; and it runs **without its tray icon** if
   you'd rather ([how](docs/options-general.md#tray-icon)).
 - **Day and dark mode, and themes**: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna,
-  Aero, Aqua and Emerald, or your own in a text file ([how](docs/themes.md)). 87 languages, and a
+  Aero, Aqua and Emerald, or your own in a text file ([how](docs/themes.md)). 87 languages, laid out
+  right to left or left to right [as you choose](docs/languages.md#right-to-left-languages), and a
   portable version for USB sticks.
 - **A graphics driver that draws MDM wrongly, or no graphics card**: **View → Draw with →
   Software** ([how](docs/troubleshooting.md#the-window-freezes-or-draws-wrongly)).

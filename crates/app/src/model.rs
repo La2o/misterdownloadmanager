@@ -862,6 +862,13 @@ pub struct Item {
     /// files there beside the window, before it starts (videoplace.rs); cleared then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub number_at_start: bool,
+    /// What a video's last run left under its name: started again, it takes another name when a
+    /// file there isn't one of these (another program saved it since).
+    #[serde(
+        default,
+        skip_serializing_if = "mdm_tools::ownfiles::OwnFiles::is_unknown"
+    )]
+    pub(crate) own_files: mdm_tools::ownfiles::OwnFiles,
     /// The file the user chose to replace with this download (#1088: Download File Info's Save
     /// dialog asked "Replace?" and was answered Yes). While the download's place is that file
     /// ([`Item::replaces`]), the engine replaces it as the download completes, never before
@@ -1034,6 +1041,9 @@ pub struct Item {
     /// again, or Verify checksum... finds it matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum_warning: Option<mdm_engine::verify::Algo>,
+    /// The explicit repair mode chosen after a changed-file mismatch; persisted for the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair_mode: Option<mdm_engine::RepairMode>,
     /// Its archive's damaged parts were just downloaded again (#1661): the test that follows is
     /// the last, never a second re-fetch. Memory only.
     #[serde(skip)]
@@ -1131,6 +1141,10 @@ pub struct RemoteSpec {
     /// service downloads only those. None (and lists saved before it): all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<String>>,
+    /// The excluded file names (#2738) when it was a magnet link sent straight to the service,
+    /// so a restart leaves out the same files. Empty: none, or its files were ticked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<String>,
 }
 
 /// The files picked out of a ZIP on its server (#1775): fetched one by one, each unpacked,
@@ -1172,7 +1186,7 @@ fn merge_failure(error: &str, kept: &[PathBuf]) -> String {
     let files = kept
         .iter()
         .filter_map(|f| f.file_name())
-        .map(|n| crate::i18n::isolate(&n.to_string_lossy()))
+        .map(|n| crate::i18n::file_name(&n.to_string_lossy()))
         .collect::<Vec<_>>()
         .join(", ");
     crate::i18n::fmt(
@@ -1214,7 +1228,7 @@ fn no_picture(quality: &str, kept: &[PathBuf]) -> String {
     let files = kept
         .iter()
         .filter_map(|f| f.file_name())
-        .map(|n| crate::i18n::isolate(&n.to_string_lossy()))
+        .map(|n| crate::i18n::file_name(&n.to_string_lossy()))
         .collect::<Vec<_>>()
         .join(", ");
     crate::i18n::fmt(
@@ -1240,7 +1254,7 @@ fn without_queries(text: &str) -> String {
         out.push_str(&rest[..at]);
         let addr = &rest[at..];
         let end = addr
-            .find(|c: char| c.is_whitespace() || matches!(c, ')' | '"' | '\'' | '>' | ']'))
+            .find(|c: char| c.is_whitespace() || matches!(c, ')' | '"' | '>' | ']'))
             .unwrap_or(addr.len());
         let (url, after) = addr.split_at(end);
         match url.find(['?', '#']) {
@@ -1256,6 +1270,18 @@ fn without_queries(text: &str) -> String {
     out
 }
 
+/// The engine's own error when `why`, a video's failure in the tools' English, is a stream refused
+/// without a site rule's sign-in.
+fn kept_back(why: &str) -> Option<mdm_engine::Error> {
+    [
+        reqwest::StatusCode::UNAUTHORIZED,
+        reqwest::StatusCode::FORBIDDEN,
+    ]
+    .into_iter()
+    .map(mdm_engine::Error::RuleKeptBack)
+    .find(|e| why.ends_with(&e.to_string()))
+}
+
 /// A helper's progress (yt-dlp's, gallery-dl's) as the engine's view: one segment when its size
 /// is known, one connection (theirs: neither opens more), its notes as events. A video whose
 /// streams MDM's engine downloads (#769) shows the engine's own: the streams' segments one after
@@ -1265,6 +1291,8 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
     use mdm_tools::video::State as V;
     // Its streams being chosen from the page in hand (read below, before `p.state` is taken).
     let choosing = p.stage() == mdm_tools::video::Stage::Starting;
+    // Refused for want of a site rule's sign-in: told in the interface language.
+    let mut failure = None;
     let (state, file, error) = match p.state {
         // Every stream in, their file being joined (#736).
         V::Running if p.merging.is_some() => (State::Merging, None, None),
@@ -1286,6 +1314,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
                 Some(trouble) => ffmpeg_trouble(trouble),
                 None => why,
             };
+            failure = kept_back(&why);
             (State::Failed, None, Some(why))
         }
         V::Stopped => (State::Cancelled, None, None),
@@ -1337,7 +1366,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
         segments,
         connections: own.into_iter().chain(engine.connections).collect(),
         error,
-        failure: None,
+        failure,
         events: p
             .events
             .iter()
@@ -2084,6 +2113,8 @@ impl Item {
         c.preexisting_folder = self.preexisting_folder;
         c.written_files.clone_from(&self.written_files);
         c.number_at_start = self.number_at_start;
+        c.own_files = self.own_files.clone();
+        c.replace_file.clone_from(&self.replace_file);
         c.state_here.clone_from(&self.state_here);
         c.live_copy = self.live.is_some() || self.live_copy;
         c
@@ -2121,6 +2152,7 @@ impl Item {
             browser_file_name: None,
             name_from_url: false,
             number_at_start: false,
+            own_files: Default::default(),
             replace_file: None,
             not_replaced: None,
             package: None,
@@ -2159,6 +2191,7 @@ impl Item {
             test_progress: None,
             damaged: false,
             checksum_warning: None,
+            repair_mode: None,
             refetched: false,
             move_from: None,
             list_bytes: 0,
@@ -2437,7 +2470,7 @@ impl Item {
                 // tokens.
                 if let Some(reason) = reason {
                     tracing::warn!(
-                        "download {} failed ({}{}): {reason}",
+                        "download {} failed ({}{}): {reason:?}",
                         self.id,
                         if self.video.is_some() {
                             "a video, "
@@ -2446,6 +2479,11 @@ impl Item {
                         },
                         self.url.host_str().unwrap_or("no host"),
                     );
+                    // Keep the same redacted answer in the download's own log, before any
+                    // note about looking for a newer yt-dlp or starting again (#3943).
+                    if self.video.is_some() {
+                        self.note(reason);
+                    }
                 }
                 // A video's streams kept after its merge failed: its own, for Delete.
                 if let Some(Job::Video { job, .. }) = self.live.as_ref().map(|l| &*l.dl)
@@ -2838,6 +2876,27 @@ impl Item {
         })
     }
 
+    /// How a completed file was repaired, for the list, Properties and logs.
+    pub fn repair_text(&self, short: bool) -> Option<String> {
+        if self.status != Status::Complete || self.testing || self.damaged {
+            return None;
+        }
+        let mode = self.repair_mode?;
+        Some(
+            match mode {
+                _ if short => crate::i18n::t("Repaired"),
+                mdm_engine::RepairMode::Safe => {
+                    crate::i18n::t("Repaired: the whole file was downloaded again")
+                }
+                // It completes only with a checksum that matches (the engine sees to it).
+                mdm_engine::RepairMode::Unsafe => {
+                    crate::i18n::t("Repaired: the damaged parts were downloaded again, and the file matches its checksum")
+                }
+            }
+            .to_owned(),
+        )
+    }
+
     /// It completed though the file doesn't match the checksum its server announced (#2064):
     /// "Checksum warning" in the list's Status column (`short`), whole for its tip, Properties,
     /// its log and Download complete.
@@ -2897,6 +2956,41 @@ impl Item {
         }
     }
 
+    /// The video's own failure, kept in the last snapshot even while a newer yt-dlp
+    /// is looked for and the row's error is put aside (#3943).
+    fn video_failure(&self) -> Option<&str> {
+        self.video.as_ref()?;
+        self.snap
+            .as_ref()
+            .filter(|s| s.state == State::Failed)?
+            .error
+            .as_deref()
+    }
+
+    /// A helper check counts as running for the queue, but has no live connection.
+    /// Once a new job starts its predecessor's answer no longer describes it.
+    pub fn checking_video_error(&self) -> Option<String> {
+        if self.status != Status::Downloading || self.live.is_some() {
+            return None;
+        }
+        self.video_failure().map(without_queries)
+    }
+
+    /// A queue that retries every entry of a YouTube playlist every 30 seconds keeps
+    /// getting the same refusal (#3943). Give just that video progressively more time,
+    /// using the site's usual backoff, for failures that warrant a helper check.
+    pub fn queue_retry_delay(&self, tries: u32) -> std::time::Duration {
+        use mdm_tools::autoupdate::{Tool, outdated};
+        if let Some(why) = self.video_failure()
+            && mdm_tools::youtube::is_youtube(self.url.as_str())
+            && outdated(Tool::YtDlp, why)
+        {
+            let rests = crate::sitewait::RESTS;
+            return rests[(tries.saturating_sub(1) as usize).min(rests.len() - 1)];
+        }
+        crate::queue::RETRY_DELAY
+    }
+
     /// "Retrying in 16 s (1 of 3)": a failed download about to start again by itself (#2694),
     /// as its row and its progress window say it.
     pub fn retry_text(&self, now: Instant) -> Option<String> {
@@ -2950,6 +3044,9 @@ impl Item {
         }
         if let Some(warning) = self.checksum_warning_text(true) {
             return warning;
+        }
+        if let Some(repair) = self.repair_text(true) {
+            return repair;
         }
         // A finished torrent being shared, or its sharing paused (#2577).
         if self.status == Status::Complete
@@ -3586,6 +3683,41 @@ mod file_address_tests {
         i
     }
 
+    /// #3943: while a newer helper is being looked for there is no running job, but
+    /// the failure that prompted the check is still the last snapshot's.
+    #[test]
+    fn a_video_failure_stays_visible_during_the_helper_check() {
+        let mut i = video();
+        i.url = "https://www.youtube.com/watch?v=example".parse().unwrap();
+        let reason = "Requested format is not available: https://media.test/file?private=123";
+        i.snap = Some(tool_snapshot(
+            mdm_tools::video::Progress {
+                state: mdm_tools::video::State::Failed(reason.into()),
+                ..Default::default()
+            },
+            &i.url,
+        ));
+        i.status = Status::Downloading;
+        assert_eq!(
+            i.checking_video_error().as_deref(),
+            Some("Requested format is not available: https://media.test/file?…")
+        );
+        i.status = Status::Stopped;
+        assert_eq!(i.checking_video_error(), None);
+        i.status = Status::Error;
+        assert_eq!(i.queue_retry_delay(1), crate::sitewait::RESTS[0]);
+        assert_eq!(i.queue_retry_delay(2), crate::sitewait::RESTS[1]);
+        assert_eq!(i.queue_retry_delay(100), crate::sitewait::RESTS[3]);
+        i.url = PAGE.parse().unwrap();
+        assert_eq!(i.queue_retry_delay(1), crate::queue::RETRY_DELAY);
+        i.url = "https://youtu.be/example".parse().unwrap();
+        i.snap.as_mut().unwrap().error = Some("Private video".into());
+        assert_eq!(i.queue_retry_delay(1), crate::queue::RETRY_DELAY);
+        i.status = Status::Downloading;
+        i.snap = None;
+        assert_eq!(i.checking_video_error(), None);
+    }
+
     /// The engine's view of a video's stream carries its address: the snapshot's (#795).
     #[test]
     fn a_video_snapshot_has_its_streams_address() {
@@ -3762,9 +3894,11 @@ mod tests {
         let old: super::RemoteSpec =
             serde_json::from_str(r#"{"account":7,"transfer":"RDT2","folder":"C:/dl"}"#).unwrap();
         assert_eq!(old.files, None);
+        assert!(old.excluded.is_empty());
         let spec = super::RemoteSpec {
             account: 7,
             files: Some(vec!["extras/notes.txt".into()]),
+            excluded: vec!["*.lnk".into()],
             ..Default::default()
         };
         let text = serde_json::to_string(&spec).unwrap();
@@ -3772,7 +3906,8 @@ mod tests {
             serde_json::from_str::<super::RemoteSpec>(&text).unwrap(),
             spec
         );
-        assert!(!serde_json::to_string(&old).unwrap().contains("files"));
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(!text.contains("files") && !text.contains("excluded"));
     }
 
     /// #1262: a failure's reason goes to the log without the queries of the addresses in it.
@@ -3785,8 +3920,8 @@ mod tests {
             "error sending request for url (https://cdn.example/v/1.m3u8?…): 414"
         );
         assert_eq!(
-            super::without_queries("http://a.example/x#frag and https://b.example/y"),
-            "http://a.example/x?… and https://b.example/y"
+            super::without_queries("http://a.example/Don't#frag and https://b.example/y"),
+            "http://a.example/Don't?… and https://b.example/y"
         );
         assert_eq!(
             super::without_queries("HTTP Error 414: URI Too Long"),
@@ -4039,6 +4174,25 @@ mod tests {
         assert_eq!(it.status_icon(), S::Complete, "no peers: not seeding");
         it.torrent.as_mut().unwrap().peers = 3;
         assert_eq!(it.status_icon(), S::Seeding);
+    }
+
+    /// A repaired file's row says so, and its details how it was repaired.
+    #[test]
+    fn repair_status_reports_the_mode() {
+        let mut it = video_item(Some(100), 100, Status::Complete);
+        it.video = None;
+        it.repair_mode = Some(mdm_engine::RepairMode::Unsafe);
+        assert_eq!(it.status_text(), "Repaired");
+        assert!(
+            it.repair_text(false)
+                .unwrap()
+                .contains("matches its checksum")
+        );
+        it.repair_mode = Some(mdm_engine::RepairMode::Safe);
+        assert_eq!(it.status_text(), "Repaired");
+        assert!(it.repair_text(false).unwrap().contains("whole file"));
+        it.status = Status::Error;
+        assert_eq!(it.repair_text(true), None, "only for a completed file");
     }
 
     /// Without a size there's no share to show: no 0 % (from #384).

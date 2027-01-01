@@ -44,6 +44,8 @@ of sliding. Turn it back on and they slide again within 2 seconds, without resta
 |---|---|
 | **Enter** | Open the selected download (a double-click follows right-click → **On Double click**) |
 | **Alt+Enter** | **Properties** of the selected download |
+| **Alt+P** | Show or hide the [preview pane](download-list.md#the-preview-pane) (in a language whose menu bar uses P, it opens that menu instead) |
+| **Space** | On a Mac: look at the selected finished download in [Quick Look](download-list.md#quick-look); **Space** or **Esc** closes it |
 | **Ctrl+M** or **F2** | Move or rename the selected download |
 | **Shift+F10** or the **Menu** key | Open the selected download's menu |
 | **Delete** | Delete the selected downloads from the list (asks first, unless you turned the question off; their files stay unless you tick the box) |
@@ -77,7 +79,8 @@ a branch, and **Home** / **End** go to the first / last node.
 | **Left** / **Right** | The previous / next button (greyed ones too: a screen reader says they are unavailable) |
 | **Home** / **End** | The first / last button |
 | **Enter** or **Space** | Press the button |
-| **Down**, **Alt+Down** or **F4** | Open the button's menu (**Add Torrent**, **Start Queue**, **Stop Queue**) |
+| **Down**, **Alt+Down** or **F4** | Open the button's menu (**Add Torrent**, **Start Queue**, **Stop Queue**, and the **»** of a narrow window) |
+| **Shift+F10** or the **Menu** key | Open the toolbar's own menu ([choose its buttons and their look](getting-started.md#toolbar)) |
 
 ## Menus and windows
 
@@ -87,9 +90,9 @@ a branch, and **Home** / **End** go to the first / last node.
 | **Alt** + a menu's underlined letter | Open that menu (Windows and Linux) |
 | **Up** / **Down** | Move through an open menu |
 | **Home** / **End** | The first / last item of an open menu |
-| **Left** / **Right** | The menu before / after; in a submenu, **Left** closes it |
+| **Left** / **Right** | Move between menus. **Right** opens a submenu and **Left** returns to its parent. In a right-to-left layout, **Left** opens it and **Right** returns. |
 | **Enter**, or an item's underlined letter | Run the highlighted item |
-| **Esc** | Close a menu or dialog (an open drop-down list first) |
+| **Esc** | Close the open submenu or drop-down list first, then the menu or dialog |
 | **⌘W** | On a Mac: close the current dialog, or close the main window to the menu bar (follows **Keep running when closing the window** and **Hide the Dock icon when closing the main window**) |
 | **Enter** | In **Download File Info**: **Start Download** |
 | **Tab** | Move between the toolbar, the **Categories** pane and the download list |
